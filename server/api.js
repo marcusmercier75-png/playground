@@ -8,6 +8,7 @@ import { configured, startCall, createCheckout, safeEq, toE164 } from './provide
 import {
   token, setStage, logHistory, expireQuotes, sendMessage, sendTemplate, templateVars, renderTemplate,
   acceptQuote, recalcInvoice, jobFinancials, addInvoiceFromQuotes, invoicePaid,
+  ensurePortalToken, createContract, sendContract, installAutomations, TRIGGERS,
 } from './services.js';
 
 const clean = (v) => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v === '' ? null : v);
@@ -74,6 +75,7 @@ function crud(app, name, table, cfg) {
 
 export function registerApi(app) {
   const { db, env } = app;
+  installAutomations(app);
 
   /* ---------- auth / meta ---------- */
   app.route('POST', '/api/login', ({ body, setCookie, makeSession, ip }) => {
@@ -93,7 +95,7 @@ export function registerApi(app) {
   app.route('GET', '/api/session', ({ authed }) => ({ authed, login_required: !!env.APP_PASSWORD }), { public: true });
   app.route('GET', '/api/meta', () => ({
     stages: STAGES, system_types: SYSTEM_TYPES, default_access: DEFAULT_ACCESS, integrations: configured(env),
-    public_url: app.publicUrl, calendar_feed: !!env.CALENDAR_TOKEN,
+    public_url: app.publicUrl, calendar_feed: !!env.CALENDAR_TOKEN, triggers: TRIGGERS,
   }));
 
   app.route('POST', '/api/upload', (ctx) => saveUpload(app, ctx), { maxBody: 12 * 1024 * 1024, rawBody: true });
@@ -131,6 +133,12 @@ export function registerApi(app) {
   crud(app, 'price_equipment', 'price_equipment', { cols: ['system_type', 'tons', 'efficiency', 'price'], filters: ['system_type', 'efficiency'], order: 'system_type, efficiency, tons' });
   crud(app, 'price_labor', 'price_labor', { cols: ['system_type', 'access_level', 'price'], filters: ['system_type'], order: 'system_type, access_level' });
   crud(app, 'templates', 'templates', { cols: ['name', 'channel', 'subject', 'body'], order: 'name' });
+  crud(app, 'contract_templates', 'contract_templates', { cols: ['name', 'body'], order: 'name' });
+  crud(app, 'automations', 'automations', { cols: ['name', 'trigger', 'action', 'template', 'channels', 'task_title', 'contract_template_id', 'enabled'], order: 'id',
+    derive(d) {
+      if ('trigger' in d && !TRIGGERS.includes(d.trigger)) throw new HttpError(400, 'Unknown trigger');
+      if ('action' in d && !['message', 'task', 'contract'].includes(d.action)) throw new HttpError(400, 'Action must be message, task or contract');
+    } });
   crud(app, 'tasks', 'tasks', {
     cols: ['job_id', 'title', 'due', 'done'],
     select: 'SELECT t.*, j.title AS job_title FROM tasks t LEFT JOIN jobs j ON j.id=t.job_id',
@@ -223,6 +231,8 @@ export function registerApi(app) {
       tasks: all(db, 'SELECT * FROM tasks WHERE job_id=? ORDER BY done, COALESCE(due,\'9999\'), id', id),
       history: all(db, 'SELECT * FROM job_history WHERE job_id=? ORDER BY id DESC', id),
       financials: jobFinancials(db, id),
+      contracts: all(db, 'SELECT * FROM contracts WHERE job_id=? ORDER BY id DESC', id),
+      portal: { link: `${app.publicUrl}/p/${ensurePortalToken(db, id)}`, viewed_at: get(db, 'SELECT portal_viewed_at v FROM jobs WHERE id=?', id).v },
     };
   });
 
@@ -393,6 +403,31 @@ export function registerApi(app) {
     const id = db.prepare(`INSERT INTO messages(channel,direction,contact_id,job_id,body,status,duration_sec,is_read) VALUES('call',?,?,?,?,'logged',?,1)`)
       .run(body.direction === 'in' ? 'in' : 'out', body.contact_id, clean(body.job_id), body.notes || '', clean(body.duration_min ? Number(body.duration_min) * 60 : null)).lastInsertRowid;
     return get(db, 'SELECT * FROM messages WHERE id=?', id);
+  });
+
+  /* ---------- contracts ---------- */
+  app.route('POST', '/api/jobs/:id/contracts', ({ params, body }) => createContract(app, params.id, body.template_id, body.title));
+  app.route('PATCH', '/api/contracts/:id', ({ params, body }) => {
+    const c = get(db, 'SELECT * FROM contracts WHERE id=?', params.id);
+    if (!c) throw new HttpError(404, 'Agreement not found');
+    if (c.status !== 'draft') throw new HttpError(409, 'Only drafts can be edited. Void it and create a new one to change the wording.');
+    if (body.body !== undefined && !String(body.body).trim()) throw new HttpError(400, 'Agreement text cannot be empty.');
+    db.prepare('UPDATE contracts SET title=COALESCE(?,title), body=COALESCE(?,body) WHERE id=?').run(clean(body.title), clean(body.body), c.id);
+    return get(db, 'SELECT * FROM contracts WHERE id=?', c.id);
+  });
+  app.route('POST', '/api/contracts/:id/send', ({ params, body }) => sendContract(app, params.id, body.channels));
+  app.route('POST', '/api/contracts/:id/void', ({ params }) => {
+    const c = get(db, 'SELECT * FROM contracts WHERE id=?', params.id);
+    if (!c) throw new HttpError(404, 'Agreement not found');
+    if (c.status === 'signed') throw new HttpError(409, 'A signed agreement cannot be voided here. Contact your attorney about amendments.');
+    db.prepare("UPDATE contracts SET status='void' WHERE id=?").run(c.id);
+    logHistory(db, c.job_id, null, `Agreement "${c.title}" voided`);
+    return get(db, 'SELECT * FROM contracts WHERE id=?', c.id);
+  });
+  app.route('DELETE', '/api/contracts/:id', ({ params }) => {
+    const c = get(db, 'SELECT status FROM contracts WHERE id=?', params.id);
+    if (c && c.status !== 'draft') throw new HttpError(409, 'Only drafts can be deleted. Void it instead.');
+    db.prepare('DELETE FROM contracts WHERE id=?').run(params.id);
   });
 
   /* ---------- dashboard ---------- */

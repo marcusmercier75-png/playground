@@ -6,6 +6,7 @@ import { renderInbox } from './comms.js';
 import { renderAccounts, renderAccount, renderInstallers, accountForm, newJobForm } from './people.js';
 import { renderCalendar } from './calendar.js';
 import { renderPricing } from './pricing.js';
+import { renderAutomations } from './automations.js';
 
 const root = document.getElementById('app');
 let main;
@@ -23,14 +24,14 @@ function showLogin(msg) {
 }
 
 const NAV = [['dashboard', '📊', 'Dashboard'], ['pipeline', '🗂️', 'Pipeline'], ['jobs', '🔧', 'All jobs'], ['inbox', '💬', 'Inbox'], ['calendar', '📅', 'Calendar'],
-  ['accounts', '🏢', 'Accounts'], ['installers', '👷', 'Installers'], ['pricing', '⚙️', 'Price list & settings']];
+  ['accounts', '🏢', 'Accounts'], ['installers', '👷', 'Installers'], ['automations', '⚡', 'Automations'], ['pricing', '⚙️', 'Price list & settings']];
 
 function shell() {
   main = h('main', { id: 'main', tabindex: '-1' });
   const nav = h('nav', { class: 'side', 'aria-label': 'Main' }, h('div', { class: 'logo' }, '❄️🔥 HVAC CRM'),
     NAV.map(([k, ico, t]) => h('a', { href: '#/' + k, 'data-k': k }, ico, ' ', t, k === 'inbox' ? h('span', { id: 'unread', class: 'badge', style: { display: 'none' } }) : null)),
     h('div', { class: 'spacer' }),
-    h('a', { href: '/request', target: '_blank', rel: 'noopener' }, '🔗 Customer request form'),
+    h('a', { href: '/', target: '_blank', rel: 'noopener' }, '🌐 Public website'),
     state.meta.integrations.login ? h('a', { href: '#', onclick: async (e) => { e.preventDefault(); await api('POST', '/api/logout', {}); showLogin(); } }, 'Log out') : null);
   clear(root, h('div', { class: 'shell' }, nav, main));
 }
@@ -64,7 +65,7 @@ async function route() {
   clear(main, h('div', { class: 'muted' }, 'Loading…'));
   try {
     const views = { dashboard: renderDashboard, pipeline: renderPipeline, jobs: id ? (r) => renderJob(r, id) : renderJobs, inbox: renderInbox, calendar: renderCalendar,
-      accounts: id ? (r) => renderAccount(r, id) : renderAccounts, installers: renderInstallers, pricing: renderPricing };
+      accounts: id ? (r) => renderAccount(r, id) : renderAccounts, installers: renderInstallers, automations: renderAutomations, pricing: renderPricing };
     await (views[name] || renderDashboard)(main);
     main.focus({ preventScroll: true });
   } catch (e) { clear(main, h('div', { class: 'notice', style: { background: 'var(--badbg)', color: 'var(--bad)' } }, e.message)); }

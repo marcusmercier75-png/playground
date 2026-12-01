@@ -31,11 +31,11 @@ export async function renderJob(root, id) {
     h('span', { class: 'right' }), stageSel,
     h('button', { onclick: () => editJob(d, reload) }, 'Edit job'));
 
-  const tabs = [['overview', 'Overview'], ['quote', 'Quote'], ['messages', `Messages (${d.messages.length})`], ['billing', 'Billing'], ['schedule', 'Schedule & tasks']];
+  const tabs = [['overview', 'Overview'], ['quote', 'Quote'], ['portal', 'Portal & agreement'], ['messages', `Messages (${d.messages.length})`], ['billing', 'Billing'], ['schedule', 'Schedule & tasks']];
   const body = h('div');
   const tabBar = h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([k, t]) => h('button', { class: tab.name === k ? 'on' : '', role: 'tab', onclick: () => { tab.name = k; renderJob(root, id); } }, t)));
   clear(root, head, tabBar, body);
-  const views = { overview, quote, messages, billing, schedule };
+  const views = { overview, quote, portal, messages, billing, schedule };
   await views[tab.name](body, d, reload);
 }
 
@@ -300,4 +300,70 @@ async function schedule(el, d, reload) {
     d.events.length ? h('ul', { class: 'plain' }, d.events.map((e) => h('li', {}, h('div', {}, h('b', {}, e.title), h('br'), h('small', {}, `${flocal(e.start)}${e.installer_name ? ' · ' + e.installer_name : ''}`)), h('span', { class: 'right' }), pill(label(e.status), e.status === 'done' ? 'ok' : e.status === 'cancelled' ? 'bad' : 'info'),
       e.status === 'scheduled' ? h('button', { class: 'sm', onclick: guard(async () => { await PATCH(`/api/events/${e.id}`, { status: 'done' }); reload(); }) }, 'Done') : null))) : h('div', { class: 'empty' }, 'Nothing booked.')),
     h('div', { class: 'panel' }, h('h2', {}, 'Tasks'), tasksList(d, reload, false))));
+}
+
+
+/* ---------- Client portal + agreements ---------- */
+const CSTATUS = { draft: '', sent: 'info', signed: 'ok', void: 'bad' };
+
+function channelPicker(contact, title, send) {
+  const sms = h('input', { type: 'checkbox', checked: !!contact.phone && !contact.sms_opt_out, disabled: !contact.phone || !!contact.sms_opt_out });
+  const em = h('input', { type: 'checkbox', checked: !!contact.email, disabled: !contact.email });
+  const err = h('div', { class: 'err' });
+  const m = modal(title, h('div', {},
+    h('p', {}, `To ${contact.name}. The message links to their private project page.`),
+    h('label', { class: 'row' }, sms, `Text ${contact.phone || '(no phone)'}${contact.sms_opt_out ? ' — opted out' : ''}`),
+    h('label', { class: 'row' }, em, `Email ${contact.email || '(no email)'}`), err,
+    h('div', { class: 'actions' }, h('button', { onclick: () => m.close() }, 'Cancel'), h('button', { class: 'primary', onclick: async (e) => {
+      e.target.disabled = true; err.textContent = '';
+      try {
+        const channels = [sms.checked && 'sms', em.checked && 'email'].filter(Boolean);
+        if (!channels.length) throw new Error('Choose at least one way to send.');
+        const r = await send(channels);
+        const bad = (r?.results || []).filter((x) => !x.ok);
+        if (bad.length) toast(bad.map((x) => `${x.channel}: ${x.error}`).join('; '), true); else toast('Sent');
+        m.close();
+      } catch (ex) { err.textContent = ex.message; e.target.disabled = false; }
+    } }, 'Send'))));
+}
+
+function editContract(c, reload) {
+  formModal({ title: `Edit agreement`, wide: true, initial: c,
+    fields: [{ name: 'title', label: 'Title', required: true, full: true },
+      { name: 'body', label: 'Agreement text', type: 'textarea', rows: 20, required: true, full: true, hint: 'Replace anything in [EDIT: …] brackets before sending. Once sent, the wording is locked.' }],
+    onSubmit: async (v) => { await PATCH(`/api/contracts/${c.id}`, v); toast('Saved'); reload(); } });
+}
+
+function portal(el, d, reload) {
+  const { job, contact } = d;
+  const link = h('input', { value: d.portal.link, readonly: true, 'aria-label': 'Portal link', onclick: (e) => e.target.select() });
+  const readyTemplate = 'Hi {{first_name}}, here is your private project page where you can follow progress, approve your price and message us: {{portal_link}} — {{company}}';
+  el.append(h('div', { class: 'cols' },
+    h('div', { class: 'panel' }, h('h2', {}, 'Client portal'),
+      h('p', { class: 'muted' }, 'One private link per project. The customer follows progress, approves the price, signs the agreement, pays the invoice, sees the install date and messages you. No account needed.'),
+      link,
+      h('div', { class: 'row', style: { marginTop: '8px' } },
+        h('button', { class: 'sm', onclick: () => copy(d.portal.link) }, 'Copy link'),
+        h('a', { class: 'btn sm', href: d.portal.link + '?preview=1', target: '_blank', rel: 'noopener' }, 'Preview as customer'),
+        contact ? h('button', { class: 'sm primary', onclick: () => channelPicker(contact, 'Send the project page link', async (channels) => {
+          for (const ch of channels) await POST('/api/messages', { contact_id: contact.id, job_id: job.id, channel: ch, subject: 'Your project page', body: readyTemplate });
+          reload();
+        }) }, 'Send link to customer') : null),
+      h('p', { class: d.portal.viewed_at ? 'muted small' : 'muted small', style: { marginTop: '10px' } }, d.portal.viewed_at ? `Customer last opened it ${ago(d.portal.viewed_at)}.` : 'The customer has not opened it yet.')),
+    h('div', { class: 'panel' }, h('div', { class: 'row' }, h('h2', { style: { margin: 0 } }, 'Agreements'), h('span', { class: 'right' }),
+      h('button', { class: 'sm primary', onclick: guard(async () => {
+        const ts = await GET('/api/contract_templates');
+        if (!ts.length) return toast('Add a contract template under Price list & settings first.', true);
+        formModal({ title: 'New agreement', submit: 'Create draft', fields: [{ name: 'template_id', label: 'Template', type: 'select', options: ts.map((t) => [t.id, t.name]), full: true }],
+          onSubmit: async (v) => { const c = await POST(`/api/jobs/${job.id}/contracts`, { template_id: v.template_id }); reload(); setTimeout(() => editContract(c, reload), 50); } });
+      }) }, '+ New agreement')),
+    h('div', { class: 'notice', style: { margin: '10px 0' } }, 'Templates are a starting point, not legal advice. Have your wording reviewed for your state before using it with customers.'),
+    d.contracts.length ? d.contracts.map((c) => h('div', { style: { borderTop: '1px solid var(--line)', padding: '10px 0' } },
+      h('div', { class: 'row' }, h('b', {}, c.title), pill(label(c.status), CSTATUS[c.status]), h('small', { class: 'right' }, c.status === 'signed' ? `signed ${fdt(c.signed_at)}` : c.sent_at ? `sent ${fdt(c.sent_at)}` : 'not sent')),
+      c.status === 'signed' ? h('small', { class: 'muted' }, `Signed by ${c.signed_name} · IP ${c.signed_ip} · record ${c.body_hash.slice(0, 12)}`) : null,
+      h('div', { class: 'row', style: { marginTop: '6px' } },
+        c.status === 'draft' ? h('button', { class: 'sm', onclick: () => editContract(c, reload) }, 'Edit') : h('button', { class: 'sm', onclick: () => modal(c.title, h('pre', { style: { whiteSpace: 'pre-wrap', fontFamily: 'inherit', maxHeight: '60vh', overflow: 'auto' } }, c.body), { wide: true }) }, 'View'),
+        ['draft', 'sent'].includes(c.status) && contact ? h('button', { class: 'sm primary', onclick: () => channelPicker(contact, `Send "${c.title}" for signing`, async (channels) => { const r = await POST(`/api/contracts/${c.id}/send`, { channels }); reload(); return r; }) }, c.status === 'sent' ? 'Resend' : 'Send to sign') : null,
+        c.status === 'draft' ? h('button', { class: 'sm danger', onclick: guard(async () => { await DEL(`/api/contracts/${c.id}`); reload(); }) }, 'Delete') : null,
+        c.status === 'sent' ? h('button', { class: 'sm danger', onclick: () => confirmBox('Void this agreement?', 'The customer will no longer be able to sign it.', async () => { await POST(`/api/contracts/${c.id}/void`); reload(); }, 'Void', true) }, 'Void') : null))) : h('div', { class: 'empty' }, 'No agreements yet.'))));
 }

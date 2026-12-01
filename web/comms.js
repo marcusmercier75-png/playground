@@ -1,6 +1,6 @@
 import { h, clear, GET, POST, toast, guard, label, ago, fdt, state, modal, formModal, opts } from './lib.js';
 
-const ICON = { sms: '💬', email: '✉️', call: '📞' };
+const ICON = { sms: '💬', email: '✉️', call: '📞', portal: '🌐' };
 
 export function bubble(m) {
   if (m.channel === 'call') {

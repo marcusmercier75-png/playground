@@ -22,9 +22,13 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
 };
 
+// Public pages (site, portal, quote/invoice links) may load Google Fonts; the staff app may not.
+export const PUBLIC_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'";
+
 export function createApp({ db, env, root, dataDir }) {
   const routes = [];
   const webDir = path.join(root, 'web');
+  const siteDir = path.join(root, 'site');
   const uploadDir = path.join(dataDir, 'uploads');
   fs.mkdirSync(uploadDir, { recursive: true });
 
@@ -56,7 +60,7 @@ export function createApp({ db, env, root, dataDir }) {
     },
   };
 
-  const html = (body, status = 200) => ({ status, headers: { 'Content-Type': 'text/html; charset=utf-8' }, body });
+  const html = (body, status = 200) => ({ status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PUBLIC_CSP }, body });
   const redirect = (url, status = 303) => ({ status, headers: { Location: url }, body: '' });
   const text = (body, type = 'text/plain; charset=utf-8', status = 200) => ({ status, headers: { 'Content-Type': type }, body });
 
@@ -99,9 +103,14 @@ export function createApp({ db, env, root, dataDir }) {
           throw new HttpError(404, 'Not found');
         }
         if (pathname.startsWith('/api/')) throw new HttpError(404, 'Not found');
-        const rel = pathname === '/' ? 'index.html' : pathname.slice(1);
-        const f = path.resolve(webDir, rel);
-        if (f.startsWith(webDir + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile()) return serveFile(res, f);
+        // Staff app lives under /app; everything else static is the public site's assets.
+        const isApp = pathname === '/app' || pathname.startsWith('/app/');
+        const base = isApp ? webDir : siteDir;
+        const rel = isApp ? (pathname === '/app' || pathname === '/app/' ? 'index.html' : pathname.slice(5)) : pathname.slice(1);
+        const f = path.resolve(base, rel);
+        if (rel && !rel.startsWith('_') && f.startsWith(base + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile() && !f.endsWith('.html'))
+          return serveFile(res, f, isApp ? {} : { 'Content-Security-Policy': PUBLIC_CSP });
+        if (isApp && f.startsWith(base + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile()) return serveFile(res, f);
         throw new HttpError(404, 'Not found');
       }
 
@@ -153,6 +162,7 @@ export function createApp({ db, env, root, dataDir }) {
     }
   });
 
+  app.siteDir = siteDir;
   app.server = server;
   return app;
 }

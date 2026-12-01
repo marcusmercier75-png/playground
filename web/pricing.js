@@ -6,18 +6,21 @@ export async function renderPricing(root) {
   const settings = await GET('/api/settings');
   state.settings = settings;
   const body = h('div');
-  const tabs = [['rules', 'House rules'], ['equipment', 'Equipment prices'], ['labor', 'Installer rates'], ['areas', 'Permit fees by area'], ['templates', 'Message templates'], ['integrations', 'Integrations']];
+  const tabs = [['rules', 'House rules'], ['equipment', 'Equipment prices'], ['labor', 'Installer rates'], ['areas', 'Permit fees by area'], ['templates', 'Message templates'], ['contracts', 'Contract templates'], ['integrations', 'Integrations']];
   const bar = h('div', { class: 'tabs' }, tabs.map(([k, t]) => h('button', { class: pageState.tab === k ? 'on' : '', onclick: () => { pageState.tab = k; renderPricing(root); } }, t)));
   clear(root, h('div', { class: 'top' }, h('h1', {}, 'Price list & settings')),
     settings.sample_prices ? h('div', { class: 'notice' }, 'These prices are SAMPLE numbers so you can try the quote flow. Replace them with your real equipment costs, agreed installer rates and permit fees before quoting customers. ',
       h('button', { class: 'sm', onclick: guard(async () => { await PUT('/api/settings', { sample_prices: 0 }); renderPricing(root); }) }, 'I\'ve replaced them')) : null,
     bar, body);
-  await ({ rules, equipment, labor, areas, templates, integrations }[pageState.tab])(body, settings, () => renderPricing(root));
+  await ({ rules, equipment, labor, areas, templates, contracts, integrations }[pageState.tab])(body, settings, () => renderPricing(root));
 }
 
 function rules(el, s, reload) {
   const F = [
     ['company_name', 'Company name (shown to customers and in messages)', 'text'],
+    ['site_phone', 'Website: phone number', 'tel'],
+    ['site_email', 'Website: email address', 'email'],
+    ['site_area', 'Website: area you serve (e.g. the Springfield metro)', 'text'],
     ['parts_bundle', 'Standard parts bundle ($) — pad, thermostat, connections', 'number'],
     ['set_aside_pct', 'Surprise set-aside (% of installer cost)', 'number'],
     ['older_home_year', 'Home counts as "older" if built in or before', 'number'],
@@ -97,4 +100,17 @@ function integrations(el) {
     h('h3', {}, 'Webhook addresses to paste into each provider'),
     h('ul', { class: 'plain' }, [['Twilio SMS', '/webhooks/twilio/sms'], ['Twilio voice', '/webhooks/twilio/voice'], ['Stripe', '/webhooks/stripe'], ['Inbound email', '/webhooks/email?secret=<INBOUND_EMAIL_SECRET>'], ['Customer request form', '/request']].map(([t, p]) => h('li', {}, h('b', {}, t), h('code', {}, state.meta.public_url + p)))),
     h('p', { class: 'muted' }, 'Webhooks need a public https address. Set PUBLIC_URL in .env to match.')));
+}
+
+async function contracts(el, s, reload) {
+  const rows = await GET('/api/contract_templates');
+  const form = (r) => formModal({ title: r ? 'Edit contract template' : 'Add contract template', wide: true, initial: r || {},
+    fields: [{ name: 'name', label: 'Name', required: true, full: true },
+      { name: 'body', label: 'Agreement text', type: 'textarea', rows: 22, required: true, full: true,
+        hint: 'Placeholders: {{company}} {{client_name}} {{date}} {{address}} {{system}} {{total}} {{due_days}}. Fill in the [EDIT: …] sections.' }],
+    onSubmit: async (v) => { r ? await PATCH(`/api/contract_templates/${r.id}`, v) : await POST('/api/contract_templates', v); toast('Saved'); reload(); },
+    extra: r ? h('div', { class: 'full' }, h('button', { type: 'button', class: 'sm danger', onclick: () => confirmBox('Delete template?', r.name, async () => { await DEL(`/api/contract_templates/${r.id}`); document.querySelector('.overlay')?.remove(); reload(); }, 'Delete', true) }, 'Delete')) : null });
+  el.append(h('div', { class: 'notice' }, 'The starter agreement mirrors your overview: like-for-like scope, what is and is not covered, add-ons need approval. Warranty, payment and cancellation terms are left as [EDIT] placeholders. Have an attorney review it for your state before real use.'),
+    h('div', { class: 'panel' }, h('div', { class: 'row' }, h('span', { class: 'right' }), h('button', { class: 'primary sm', onclick: () => form(null) }, '+ Add template')),
+      table([{ h: 'Name', f: (r) => h('b', {}, r.name) }, { h: 'Preview', f: (r) => h('small', {}, r.body.slice(0, 100)) }], rows, { onRow: form })));
 }

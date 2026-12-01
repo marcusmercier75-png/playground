@@ -6,15 +6,16 @@ import { configured, verifyStripeSignature, verifyTwilioSignature, safeEq, toE16
 import { acceptQuote, expireQuotes, recalcInvoice, invoicePaid, logHistory, setStage } from './services.js';
 import { saveUpload, UPLOAD_TYPES, stripeCheckoutFor } from './api.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const get = (db, sql, ...p) => db.prepare(sql).get(...p);
 
-const page = (title, company, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
-<link rel="stylesheet" href="/public.css"></head><body><main class="card">
-<p class="brand">${esc(company)}</p>${body}</main><script src="/public.js" defer></script></body></html>`;
+export const FONTS = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap">';
+export const page = (title, company, body, { wide = false } = {}) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title>
+${FONTS}<link rel="stylesheet" href="/site.css"></head><body class="doc-page"><main class="doc${wide ? ' wide' : ''}">
+<a class="doc-brand" href="/">${esc(company)}</a>${body}</main><script src="/site.js" defer></script></body></html>`;
 
-function rateLimit(app, ip, key, max, windowMs) {
+export function rateLimit(app, ip, key, max, windowMs) {
   const m = (app.rl ||= new Map());
   const k = `${key}:${ip}`, now = Date.now();
   const e = m.get(k) && now - m.get(k).t < windowMs ? m.get(k) : { n: 0, t: now };
@@ -27,30 +28,8 @@ export function registerPublic(app) {
   const company = () => getSettings(db).company_name;
   const pub = { public: true };
 
-  /* ---------- request-a-quote form ---------- */
-  app.route('GET', '/request', ({ html }) => {
-    const opt = (o) => Object.entries(o).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
-    return html(page('Get your fixed price', company(), `
-<h1>Get one fixed price to replace your system</h1>
-<p class="muted">Tell us about the old unit. No salesperson visit. We send back a single price, and it does not change once you approve.</p>
-<form id="req" data-upload="/public/upload">
- <label>Your name<input name="name" required autocomplete="name"></label>
- <div class="row"><label>Phone<input name="phone" type="tel" required autocomplete="tel"></label>
- <label>Email<input name="email" type="email" autocomplete="email"></label></div>
- <label>Property address<input name="address" required autocomplete="street-address"></label>
- <div class="row"><label>City<input name="city" required></label><label>State<input name="state" maxlength="2" required></label><label>ZIP<input name="zip" required></label></div>
- <div class="row"><label>System type<select name="system_type"><option value="">Not sure</option>${opt(SYSTEM_TYPES)}</select></label>
- <label>Where does it sit?<select name="unit_location"><option value="">Not sure</option>${opt(Object.fromEntries(LOCATIONS.map((l) => [l, l])))}</select></label></div>
- <div class="row"><label>Unit age (years)<input name="unit_age" type="number" min="0" max="60"></label>
- <label>Size (tons), if known<input name="unit_size_tons" type="number" step="0.5" min="1" max="10"></label></div>
- <label>Photo of the unit's label (model / size / age)<input type="file" name="label_photo" accept="image/*" capture="environment"></label>
- <label>Photo of the unit and the space around it<input type="file" name="space_photo" accept="image/*" capture="environment"></label>
- <label>Anything we should know? <textarea name="notes" rows="3"></textarea></label>
- <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
- <p id="msg" class="muted" role="status"></p>
- <button type="submit">Request my price</button>
-</form>`));
-  }, pub);
+  /* ---------- request-a-quote form (the page itself lives in site/get-a-price.html) ---------- */
+  app.route('GET', '/request', ({ redirect }) => redirect('/get-a-price', 301), pub);
 
   app.route('POST', '/public/upload', (ctx) => {
     rateLimit(app, ctx.ip, 'upload', 20, 3600e3);
@@ -68,19 +47,23 @@ export function registerPublic(app) {
     const num = (v, max) => (v !== '' && v != null && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= max ? Number(v) : null);
     const text = (v, n) => (v ? String(v).slice(0, n) : null);
 
-    const acct = db.prepare("INSERT INTO accounts(name,type,notes) VALUES(?, 'homeowner', 'Created from web request form')").run(text(name, 120)).lastInsertRowid;
+    const ROLES = { homeowner: 'homeowner', property_manager: 'property_manager', investor: 'investor', agent: 'agent', hvac_company: 'hvac_company' };
+    const accountType = ROLES[body.role] || 'homeowner';
+    const accountName = accountType !== 'homeowner' && String(body.company || '').trim() ? text(String(body.company).trim(), 120) : text(name, 120);
+    const acct = db.prepare("INSERT INTO accounts(name,type,notes) VALUES(?, ?, ?)").run(accountName, accountType, body.consent ? `Created from website request form. Agreed to texts/emails on ${new Date().toISOString().slice(0, 10)}.` : 'Created from website request form').lastInsertRowid;
     const contact = db.prepare('INSERT INTO contacts(account_id,name,phone,phone_digits,email,role) VALUES(?,?,?,?,?,?)')
       .run(acct, text(name, 120), phone, phoneDigits(phone), text(body.email, 200), 'Requester').lastInsertRowid;
+    const urgent = body.urgency === 'same_day' ? 'same_day' : 'scheduled';
     const prop = db.prepare('INSERT INTO properties(account_id,address,city,state,zip,area_id) VALUES(?,?,?,?,?,?)')
       .run(acct, text(address, 200), text(body.city, 80), text(body.state, 2)?.toUpperCase(), text(body.zip, 10), null).lastInsertRowid;
     const type = SYSTEM_TYPES[body.system_type] ? body.system_type : null;
     const loc = LOCATIONS.includes(body.unit_location) ? body.unit_location : null;
     const label = okPhoto(body.label_photo), space = okPhoto(body.space_photo);
     const stage = label && type ? 'new_request' : 'needs_info';
-    const job = db.prepare(`INSERT INTO jobs(account_id,contact_id,property_id,title,stage,system_type,unit_size_tons,unit_age,unit_location,access_level,label_photo,space_photo,notes,source)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'web form')`).run(
+    const job = db.prepare(`INSERT INTO jobs(account_id,contact_id,property_id,title,stage,system_type,unit_size_tons,unit_age,unit_location,access_level,urgency,label_photo,space_photo,notes,source)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'web form')`).run(
       acct, contact, prop, `System replacement — ${text(address, 80)}`, stage, type, num(body.unit_size_tons, 10), num(body.unit_age, 60), loc,
-      DEFAULT_ACCESS[loc] || 'medium', label, space, text(body.notes, 2000)).lastInsertRowid;
+      DEFAULT_ACCESS[loc] || 'medium', urgent, label, space, text(body.notes, 2000)).lastInsertRowid;
     logHistory(db, job, stage, 'Submitted via web request form');
     db.prepare("INSERT INTO tasks(job_id,title,due) VALUES(?,?,date('now'))").run(job, stage === 'needs_info' ? 'Missing label photo or system type — ask customer' : 'Review label photo and send quote');
     return { ok: true };

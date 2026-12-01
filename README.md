@@ -1,4 +1,4 @@
-# HVAC Replacement CRM
+# HVAC Replacement CRM + Client Portal + Website
 
 A CRM built around the fixed-price HVAC replacement model in *HVAC Replacement Platform: Overview*:
 a customer sends the old unit's details and photos, you send back **one price**, a vetted local installer does the job, the customer pays once.
@@ -6,9 +6,22 @@ a customer sends the old unit's details and photos, you send back **one price**,
 Zero npm dependencies. Node 22.13+ and SQLite (built in). One process, one database file (`data/crm.db`).
 
 ```bash
-npm run demo        # starts on http://127.0.0.1:3000 with sample data, no login, dry-run messaging
-npm test            # 11 end-to-end tests (pricing, full job lifecycle, webhooks, security)
+npm run demo        # http://127.0.0.1:3000 with sample data, dry-run messaging
+npm test            # 17 end-to-end tests (pricing, job lifecycle, portal, e-sign, automations, webhooks, security)
 ```
+
+| Address | What |
+|---|---|
+| `/` | Public marketing website (home, how it works, who it's for, FAQ, get-a-price form) |
+| `/app` | Staff CRM (login with `APP_PASSWORD`) |
+| `/p/<token>` | Private client portal, one link per project |
+
+### HoneyBook-style layer
+- **Client portal** (`/p/<token>`): progress tracker, price approval, agreement signing, invoice + card payment, install date, and a message box. No customer account. Staff get a link per job under *Portal & agreement* and see when it was last opened.
+- **Contracts + e-signature**: template, per-job draft, edit, send, customer signs by typing their name. Wording locks when sent; signature records name, time, IP, browser and a SHA-256 of the exact text. The starter template is **not legal advice** and has `[EDIT]` placeholders for warranty, payment and cancellation. Have it reviewed for your state.
+- **Automations** (`Automations` page): "when X happens, do Y" (text/email a template, send the agreement, create a task). Triggers: quote approved, agreement signed, invoice paid, quote about to expire, any stage change. **All start switched off.** Every run is written to the job history.
+- **Public website** (`site/`): content comes from your overview, with no invented stats or reviews. Company name, phone, email and service area come from *Price list & settings*. The form feeds new jobs straight into the pipeline and records texting consent.
+
 
 For real use: `cp .env.example .env`, set `APP_PASSWORD`, then `npm start`.
 
@@ -24,6 +37,7 @@ For real use: `cp .env.example .env`, set `APP_PASSWORD`, then `npm start`.
 | **Calendar** | Month view, installs / short checks / other, installer assignment. Booking an install moves the job to *Installer scheduled*. Optional `.ics` feed for Google/Apple Calendar. |
 | **Project stages** | Pipeline board (drag cards): New request → Needs info/check → Quoted → Approved → Installer scheduled → In progress → Completed → Paid (+ Lost with reason). Full history per job, auto-created tasks. |
 | **Intake** | Public form at `/request`: customer uploads the label photo and the space photo. Missing label photo or system type lands in *Needs info*. |
+| **Client portal, contracts, automations, website** | See *HoneyBook-style layer* above. |
 | **The number to watch** | Dashboard compares the surprise set-aside you quoted vs. what jobs actually cost, so you can tune it with real data. |
 
 Also: accounts (property managers, investors, agents, HVAC companies, homeowners) with contacts and properties, installers with license numbers and areas, tasks, search, dark mode, mobile layout.
@@ -55,8 +69,10 @@ Without provider keys every channel runs in **dry-run**: messages are recorded i
 ## Layout
 
 ```
-server/  app.js (router/auth/static) · api.js (staff API) · public.js (customer pages + webhooks)
+server/  app.js (router/auth/static) · api.js (staff API) · public.js (quote/invoice pages, request, webhooks)
+         portal.js (client portal) · site.js (website renderer)
          pricing.js (quote engine) · services.js (messaging, invoices, stage logic) · providers.js · db.js
-web/     index.html · app.js (shell, dashboard, pipeline) · job.js · comms.js · people.js · calendar.js · pricing.js · lib.js
-test/    crm.test.js
+site/    public website (HTML + site.css; also styles the portal and quote/invoice pages)
+web/     staff app: index.html · app.js (shell, dashboard, pipeline) · job.js · comms.js · people.js · calendar.js · pricing.js · lib.js
+test/    crm.test.js · portal.test.js
 ```

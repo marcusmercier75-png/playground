@@ -1,8 +1,11 @@
 import crypto from 'node:crypto';
 import { HttpError } from './app.js';
 import { sendSms, sendEmail, toE164 } from './providers.js';
-import { money, getSettings } from './pricing.js';
+import { money, getSettings, SYSTEM_TYPES } from './pricing.js';
 import { STAGES } from './db.js';
+
+// Late-bound so automations (which need the whole app) can listen to low-level events.
+export const hooks = { fire: null };
 
 export const token = () => crypto.randomBytes(18).toString('base64url');
 export const nowIso = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
@@ -19,6 +22,7 @@ export function setStage(db, jobId, stage, note) {
   if (job.stage === stage) return;
   db.prepare("UPDATE jobs SET stage=?, updated_at=datetime('now') WHERE id=?").run(stage, jobId);
   logHistory(db, jobId, stage, note || `Moved from ${stageLabel(job.stage)} to ${stageLabel(stage)}`);
+  hooks.fire?.(`stage:${stage}`, jobId);
 }
 
 /** Quotes that were sent and have passed their expiry become 'expired'. */
@@ -52,7 +56,8 @@ export function templateVars(app, { jobId, contactId, quote, invoice }) {
     invoice_total: invoice ? money(invoice.total) : '',
     invoice_link: invoice ? `${app.publicUrl}/i/${invoice.token}` : '',
     install_date: ev ? new Date(ev.start).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'a date to be confirmed',
-    request_link: `${app.publicUrl}/request`,
+    request_link: `${app.publicUrl}/get-a-price`,
+    portal_link: job ? `${app.publicUrl}/p/${ensurePortalToken(db, job.id)}` : '',
   };
 }
 
@@ -104,6 +109,7 @@ export function acceptQuote(db, quote, how = 'customer') {
   if (quote.kind === 'replacement') {
     if (['new_request', 'needs_info', 'quoted'].includes(job.stage)) setStage(db, job.id, 'approved', `Quote Q-${quote.id} approved`);
     db.prepare('INSERT INTO tasks(job_id,title,due) VALUES(?,?,date(\'now\',\'+1 day\'))').run(job.id, 'Book installer and confirm a date');
+    hooks.fire?.('quote_accepted', job.id);
   }
   return db.prepare('SELECT * FROM quotes WHERE id=?').get(quote.id);
 }
@@ -119,6 +125,7 @@ export function recalcInvoice(db, invoiceId) {
   const paid = invoicePaid(db, invoiceId);
   const status = paid >= inv.total - 0.005 && inv.total > 0 ? 'paid' : paid > 0 ? 'partial' : inv.sent_at ? 'sent' : 'draft';
   db.prepare('UPDATE invoices SET status=? WHERE id=?').run(status, invoiceId);
+  if (status === 'paid' && inv.status !== 'paid') hooks.fire?.('invoice_paid', inv.job_id);
   const open = db.prepare("SELECT COUNT(*) c FROM invoices WHERE job_id=? AND status NOT IN ('paid','void')").get(inv.job_id).c;
   const job = db.prepare('SELECT stage FROM jobs WHERE id=?').get(inv.job_id);
   if (status === 'paid' && open === 0 && ['completed', 'in_progress', 'scheduled', 'approved'].includes(job.stage)) {
@@ -168,4 +175,124 @@ export function addInvoiceFromQuotes(db, jobId, quoteIds, { memo, dueDays } = {}
   db.prepare('UPDATE invoices SET number=? WHERE id=?').run(number, info.lastInsertRowid);
   logHistory(db, jobId, null, `Invoice ${number} created for ${money(total)}`);
   return db.prepare('SELECT * FROM invoices WHERE id=?').get(info.lastInsertRowid);
+}
+
+
+/* ---------- client portal ---------- */
+export function ensurePortalToken(db, jobId) {
+  const row = db.prepare('SELECT portal_token FROM jobs WHERE id=?').get(jobId);
+  if (!row) throw new HttpError(404, 'Job not found');
+  if (row.portal_token) return row.portal_token;
+  const t = token();
+  db.prepare('UPDATE jobs SET portal_token=? WHERE id=?').run(t, jobId);
+  return t;
+}
+
+/* ---------- contracts & e-signature ---------- */
+export function contractVars(app, jobId) {
+  const { db } = app;
+  const s = getSettings(db);
+  const job = db.prepare('SELECT * FROM jobs WHERE id=?').get(jobId);
+  const contact = db.prepare('SELECT * FROM contacts WHERE id=?').get(job.contact_id);
+  const account = db.prepare('SELECT * FROM accounts WHERE id=?').get(job.account_id);
+  const quote = db.prepare("SELECT * FROM quotes WHERE job_id=? AND kind='replacement' AND status IN ('accepted','sent','draft') ORDER BY (status='accepted') DESC, id DESC").get(jobId);
+  if (!quote) throw new HttpError(400, 'Create a quote first. The agreement states the fixed price.');
+  const prop = job.property_id ? db.prepare('SELECT * FROM properties WHERE id=?').get(job.property_id) : null;
+  return {
+    company: s.company_name,
+    client_name: contact?.name || account.name,
+    date: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
+    address: prop ? [prop.address, prop.city, prop.state, prop.zip].filter(Boolean).join(', ') : '(address)',
+    system: `${SYSTEM_TYPES[job.system_type] || 'HVAC system'}${job.unit_size_tons ? ` (about ${job.unit_size_tons} ton)` : ''}`,
+    total: money(quote.total),
+    due_days: s.invoice_due_days,
+  };
+}
+
+export function createContract(app, jobId, templateId, title) {
+  const { db } = app;
+  const t = templateId
+    ? db.prepare('SELECT * FROM contract_templates WHERE id=?').get(templateId)
+    : db.prepare('SELECT * FROM contract_templates ORDER BY id LIMIT 1').get();
+  if (!t) throw new HttpError(404, 'No contract template found. Add one under Price list & settings.');
+  const body = renderTemplate(t.body, contractVars(app, jobId));
+  const id = db.prepare('INSERT INTO contracts(job_id,title,body) VALUES(?,?,?)').run(jobId, title || t.name, body).lastInsertRowid;
+  logHistory(db, jobId, null, `Agreement "${title || t.name}" drafted`);
+  return db.prepare('SELECT * FROM contracts WHERE id=?').get(id);
+}
+
+export async function sendContract(app, contractId, channels) {
+  const { db } = app;
+  const c = db.prepare('SELECT * FROM contracts WHERE id=?').get(contractId);
+  if (!c) throw new HttpError(404, 'Agreement not found');
+  if (['signed', 'void'].includes(c.status)) throw new HttpError(409, `This agreement is already ${c.status}.`);
+  const job = db.prepare('SELECT * FROM jobs WHERE id=?').get(c.job_id);
+  const contact = job.contact_id ? db.prepare('SELECT * FROM contacts WHERE id=?').get(job.contact_id) : null;
+  if (!contact) throw new HttpError(400, 'Add a contact to this job before sending an agreement.');
+  const ch = channels?.length ? channels : [contact.preferred_channel === 'email' ? 'email' : 'sms'];
+  const results = await sendTemplate(app, 'contract_request', ch, templateVars(app, { jobId: job.id }), { contactId: contact.id, jobId: job.id });
+  db.prepare("UPDATE contracts SET status='sent', sent_at=datetime('now') WHERE id=?").run(c.id);
+  logHistory(db, job.id, job.stage, `Agreement "${c.title}" sent`);
+  return { contract: db.prepare('SELECT * FROM contracts WHERE id=?').get(c.id), results };
+}
+
+/** Record a typed-name signature with an audit trail. The body is hashed so later edits are detectable. */
+export function signContract(db, contract, { name, ip, ua }) {
+  if (contract.status === 'signed') return contract;
+  if (contract.status !== 'sent') throw new HttpError(409, 'This agreement is not open for signing.');
+  const clean = String(name || '').trim().replace(/\s+/g, ' ');
+  if (clean.length < 2 || clean.length > 120) throw new HttpError(400, 'Please type your full name to sign.');
+  const hash = crypto.createHash('sha256').update(contract.body).digest('hex');
+  db.prepare("UPDATE contracts SET status='signed', signed_name=?, signed_at=datetime('now'), signed_ip=?, signed_ua=?, body_hash=? WHERE id=?")
+    .run(clean, String(ip || '').slice(0, 64), String(ua || '').slice(0, 300), hash, contract.id);
+  logHistory(db, contract.job_id, null, `Agreement "${contract.title}" signed by ${clean}`);
+  hooks.fire?.('contract_signed', contract.job_id);
+  return db.prepare('SELECT * FROM contracts WHERE id=?').get(contract.id);
+}
+
+/* ---------- automations ---------- */
+export const TRIGGERS = ['quote_accepted', 'contract_signed', 'invoice_paid', 'quote_expiring', ...STAGES.map((s) => `stage:${s[0]}`)];
+
+async function runAutomation(app, a, jobId) {
+  const { db } = app;
+  const job = db.prepare('SELECT * FROM jobs WHERE id=?').get(jobId);
+  if (!job) return;
+  const note = (t) => logHistory(db, jobId, job.stage, `Automation "${a.name}": ${t}`);
+  if (a.action === 'task') {
+    db.prepare("INSERT INTO tasks(job_id,title,due) VALUES(?,?,date('now','+1 day'))").run(jobId, a.task_title || a.name);
+    return note('task created');
+  }
+  if (!job.contact_id) return note('skipped (no contact on the job)');
+  const channels = String(a.channels || 'sms').split(',').map((x) => x.trim()).filter(Boolean);
+  if (a.action === 'message') {
+    const r = await sendTemplate(app, a.template, channels, templateVars(app, { jobId }), { contactId: job.contact_id, jobId });
+    return note(r.map((x) => `${x.channel} ${x.ok ? 'sent' : 'failed (' + x.error + ')'}`).join(', '));
+  }
+  if (a.action === 'contract') {
+    const open = db.prepare("SELECT 1 x FROM contracts WHERE job_id=? AND status IN ('sent','signed')").get(jobId);
+    if (open) return note('skipped (an agreement was already sent)');
+    const c = createContract(app, jobId, a.contract_template_id || null);
+    await sendContract(app, c.id, channels);
+    return note('agreement sent');
+  }
+}
+
+export function installAutomations(app) {
+  hooks.fire = (trigger, jobId) => {
+    let rows;
+    try { rows = app.db.prepare('SELECT * FROM automations WHERE enabled=1 AND trigger=?').all(trigger); } catch { return; }
+    for (const a of rows) runAutomation(app, a, jobId).catch((e) => { try { logHistory(app.db, jobId, null, `Automation "${a.name}" failed: ${e.message}`); } catch { /* db closed */ } });
+  };
+}
+
+/** Called on a timer: nudge customers whose sent quote expires within a day (once per quote). */
+export function runScheduled(app) {
+  const { db } = app;
+  expireQuotes(db);
+  const due = db.prepare("SELECT id, job_id FROM quotes WHERE kind='replacement' AND status='sent' AND reminder_sent=0 AND expires_at <= datetime('now','+1 day')").all();
+  for (const q of due) {
+    db.prepare('UPDATE quotes SET reminder_sent=1 WHERE id=?').run(q.id);
+    hooks.fire?.('quote_expiring', q.job_id);
+  }
+  return due.length;
 }

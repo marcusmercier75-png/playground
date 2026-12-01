@@ -78,6 +78,14 @@ CREATE TABLE IF NOT EXISTS tasks(
   id INTEGER PRIMARY KEY, job_id INTEGER REFERENCES jobs(id), title TEXT NOT NULL, due TEXT,
   done INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS contract_templates(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS contracts(
+  id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id), title TEXT NOT NULL, body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft', sent_at TEXT, signed_name TEXT, signed_at TEXT, signed_ip TEXT, signed_ua TEXT,
+  body_hash TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS automations(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, trigger TEXT NOT NULL, action TEXT NOT NULL, template TEXT,
+  channels TEXT NOT NULL DEFAULT 'sms', task_title TEXT, contract_template_id INTEGER, enabled INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS price_equipment(
   id INTEGER PRIMARY KEY, system_type TEXT NOT NULL, tons REAL NOT NULL, efficiency TEXT NOT NULL DEFAULT 'standard',
   price REAL NOT NULL, UNIQUE(system_type, tons, efficiency));
@@ -103,6 +111,9 @@ export const DEFAULT_SETTINGS = {
   staff_phone: '',
   staff_email: '',
   sample_prices: 1,
+  site_phone: '',
+  site_email: '',
+  site_area: '',
 };
 
 const SYSTEM_BASE = {
@@ -123,7 +134,47 @@ const TEMPLATES = [
   ['invoice_sent', 'sms', null, 'Hi {{first_name}}, your invoice {{invoice_number}} for {{invoice_total}} is ready: {{invoice_link}} — {{company}}'],
   ['invoice_sent', 'email', 'Invoice {{invoice_number}} — {{invoice_total}}', 'Hi {{first_name}},\n\nYour invoice {{invoice_number}} for {{invoice_total}} is ready. You can view it and pay here: {{invoice_link}}\n\nThank you,\n{{company}}'],
   ['review_request', 'sms', null, 'Thanks {{first_name}}! Glad your new system is in. If we did well, would you leave a quick review? Anything not right, just reply here. — {{company}}'],
+  ['quote_approved', 'sms', null, 'Thanks {{first_name}}, your price is locked in. We are lining up your installer and will confirm a date shortly. Track everything here: {{portal_link}} — {{company}}'],
+  ['contract_request', 'sms', null, 'Hi {{first_name}}, your service agreement is ready to review and sign: {{portal_link}} — {{company}}'],
+  ['contract_request', 'email', 'Your service agreement is ready to sign', 'Hi {{first_name}},\n\nYour agreement for the system replacement at {{address}} is ready. Please review and sign it here: {{portal_link}}\n\nThanks,\n{{company}}'],
+  ['payment_thanks', 'sms', null, 'Thank you {{first_name}}, we received your payment for {{address}}. A receipt is in your project page: {{portal_link}} — {{company}}'],
+  ['quote_expiring', 'sms', null, 'Hi {{first_name}}, your fixed price of {{quote_total}} expires soon. Approve it here to lock it in: {{quote_link}} — {{company}}'],
 ];
+
+export const CONTRACT_BODY = `HVAC SYSTEM REPLACEMENT AGREEMENT
+
+Between {{company}} ("we", "us") and {{client_name}} ("you"). Date: {{date}}.
+Property: {{address}}.
+
+1. WHAT WE WILL DO
+We will replace your existing {{system}} with a new system of the same size and type, using your existing ductwork and connections. A local installer we have vetted will do the work.
+
+2. WHAT THE PRICE COVERS
+The fixed price of {{total}} covers: the new unit, installer labor, the permit and haul-away of the old unit, and small parts including the pad and thermostat. The price for this replacement does not change.
+
+3. WHAT IS NOT COVERED
+The following are quoted separately and are only done after you approve them: ductwork repair or replacement, electrical upgrades, gas line changes, changing the size or type of the system, and moving the unit to a new location.
+
+4. IF WE FIND SOMETHING UNEXPECTED
+If the installer finds something that was not visible in the photos and falls outside a like-for-like swap, we will stop, tell you, and quote it as an add-on. We will only go ahead with your approval.
+
+5. SCHEDULING AND ACCESS
+We will confirm an install date with you. You agree to give the installer safe access to the unit and the space around it.
+
+6. PAYMENT
+Payment of {{total}} is due within {{due_days}} days of the invoice. [EDIT: add deposit or payment-method terms if you use them.]
+
+7. WARRANTY
+[EDIT: add manufacturer and workmanship warranty terms, and who handles callbacks.]
+
+8. CANCELLATION AND CHANGES
+[EDIT: add your cancellation and change terms.]
+
+By typing your name below you agree to this agreement.`;
+
+function ensureColumn(db, table, col, def) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+}
 
 export const phoneDigits = (p) => (p ? String(p).replace(/\D/g, '').slice(-10) : null) || null;
 
@@ -132,6 +183,10 @@ export function openDb(file = ':memory:', { demo = false } = {}) {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   db.exec(SCHEMA);
+  ensureColumn(db, 'jobs', 'portal_token', 'TEXT');
+  ensureColumn(db, 'jobs', 'portal_viewed_at', 'TEXT');
+  ensureColumn(db, 'quotes', 'reminder_sent', 'INTEGER NOT NULL DEFAULT 0');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS jobs_portal ON jobs(portal_token)');
   seed(db);
   if (demo) seedDemo(db);
   return db;
@@ -157,9 +212,18 @@ function seed(db) {
     for (const [type, v] of Object.entries(SYSTEM_BASE))
       for (const [acc, m] of Object.entries(ACCESS_MULT)) l.run(type, acc, Math.round((v.labor * m) / 50) * 50);
   }
-  if (!n('templates')) {
-    const t = db.prepare('INSERT INTO templates(name,channel,subject,body) VALUES(?,?,?,?)');
-    for (const [name, ch, subj, body] of TEMPLATES) t.run(`${name}:${ch}`, ch, subj, body);
+  const t = db.prepare('INSERT OR IGNORE INTO templates(name,channel,subject,body) VALUES(?,?,?,?)');
+  for (const [name, ch, subj, body] of TEMPLATES) t.run(`${name}:${ch}`, ch, subj, body);
+  if (!n('contract_templates')) db.prepare('INSERT INTO contract_templates(name,body) VALUES(?,?)').run('HVAC replacement agreement', CONTRACT_BODY);
+  if (!n('automations')) {
+    const a = db.prepare('INSERT INTO automations(name,trigger,action,template,channels,task_title,enabled) VALUES(?,?,?,?,?,?,0)');
+    a.run('Send agreement when the price is approved', 'quote_accepted', 'contract', null, 'sms', null);
+    a.run('Text a confirmation when the price is approved', 'quote_accepted', 'message', 'quote_approved', 'sms', null);
+    a.run('Text the install date when an installer is scheduled', 'stage:scheduled', 'message', 'install_confirm', 'sms', null);
+    a.run('Remind the customer before a quote expires', 'quote_expiring', 'message', 'quote_expiring', 'sms', null);
+    a.run('Thank the customer when an invoice is paid', 'invoice_paid', 'message', 'payment_thanks', 'sms', null);
+    a.run('Ask for a review once the job is paid', 'stage:paid', 'message', 'review_request', 'sms', null);
+    a.run('Create a follow-up task when a job is marked complete', 'stage:completed', 'task', null, 'sms', 'Check in with the customer and collect any installer notes');
   }
 }
 

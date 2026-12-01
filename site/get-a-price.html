@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Get your fixed price — {{company}}</title>
+<meta name="description" content="Tell us about your old unit and upload two photos. We send back one price for the full replacement.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/site.css"></head>
+<body>
+<!--include header-->
+<main id="main">
+<section class="hero" style="padding-bottom:16px"><div class="wrap" style="grid-template-columns:1fr">
+  <div><p class="eyebrow">Get your fixed price</p><h1>Tell us about your old unit</h1>
+  <p class="lede">A few details and two photos. No salesperson visit. We send back one price for the full replacement.</p></div>
+</div></section>
+
+<section class="block" style="padding-top:20px"><div class="wrap formgrid">
+<form id="req" class="card" data-upload="/public/upload" novalidate>
+  <fieldset><legend>About you</legend>
+    <label>I am a…<select name="role" id="role"><option value="homeowner">Homeowner, tenant or buyer</option><option value="property_manager">Property manager</option><option value="investor">Real estate investor</option><option value="agent">Real estate agent</option></select></label>
+    <label id="companyRow" hidden>Company<input name="company" autocomplete="organization"></label>
+    <label>Your name<input name="name" required autocomplete="name"></label>
+    <div class="row"><label>Mobile phone<input name="phone" type="tel" required autocomplete="tel"></label><label>Email (optional)<input name="email" type="email" autocomplete="email"></label></div>
+  </fieldset>
+  <fieldset><legend>The property</legend>
+    <label>Address<input name="address" required autocomplete="street-address"></label>
+    <div class="row"><label>City<input name="city" required autocomplete="address-level2"></label><label>State<input name="state" maxlength="2" required autocomplete="address-level1"></label><label>ZIP<input name="zip" required autocomplete="postal-code" inputmode="numeric"></label></div>
+  </fieldset>
+  <fieldset><legend>The old unit</legend>
+    <div class="row"><label>System type<select name="system_type"><option value="">Not sure</option><option value="gas_furnace_ac">Gas furnace + AC</option><option value="electric_ac">Electric furnace + AC</option><option value="heat_pump">Heat pump</option><option value="packaged">Packaged unit</option></select></label>
+    <label>Where does it sit?<select name="unit_location"><option value="">Not sure</option><option>closet</option><option>garage</option><option>attic</option><option>crawlspace</option><option>roof</option><option value="ground / pad">ground / pad</option></select></label></div>
+    <div class="row"><label>Age in years (if known)<input name="unit_age" type="number" min="0" max="60"></label><label>Size in tons (if known)<input name="unit_size_tons" type="number" step="0.5" min="1" max="10"></label></div>
+    <label>Photo of the unit's label (model, size, age)<input type="file" name="label_photo" accept="image/*" capture="environment"></label>
+    <label>Photo of the unit and the space around it<input type="file" name="space_photo" accept="image/*" capture="environment"></label>
+    <label class="check"><input type="checkbox" name="urgency" value="same_day"> It is urgent: the system is down and I need it fixed today</label>
+    <label>Anything we should know? <textarea name="notes" rows="3"></textarea></label>
+  </fieldset>
+  <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <label class="check"><input type="checkbox" name="consent" required> It's OK to text or email me about this request. Message and data rates may apply. Reply STOP to opt out.</label>
+  <p id="msg" role="alert"></p>
+  <button class="btn" type="submit" style="width:100%">Request my price</button>
+</form>
+
+<aside>
+  <div class="tile"><h3>Two photos make it fast</h3>
+  <ol class="checklist" style="margin-top:16px">
+    <li><b>The label</b>Usually a sticker on the side of the unit. It shows the model, size and age.</li>
+    <li><b>The space around it</b>Step back so we can see the unit and what is around it. It tells us how hard it is to reach.</li>
+  </ol></div>
+  <div class="tile" style="margin-top:18px"><h3>What happens next</h3>
+  <ol class="checklist" style="margin-top:16px">
+    <li><b>We match your unit</b>To a standard replacement of the same size and type.</li>
+    <li><b>You get one price</b>By text or email, with a private link to your project page.</li>
+    <li><b>You decide</b>Approve it and we book a local installer.</li>
+  </ol>
+  <p class="muted small" style="margin:16px 0 0">If something in your photos needs a closer look, we say so before we quote.</p></div>
+</aside>
+</div></section>
+</main>
+<!--include footer-->
+<script src="/site.js" defer></script>
+</body></html>
