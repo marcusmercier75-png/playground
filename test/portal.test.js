@@ -129,10 +129,11 @@ test('client portal: progress, approve price, sign agreement, message us', async
   assert.ok(!page.includes('<img src=x'));
 });
 
-test('automations are off by default, then run when enabled', async () => {
+test('automations: only the acknowledgement is on by default; the rest run once enabled', async () => {
   const { call, app } = S;
   const rules = (await call('GET', '/api/automations')).json;
-  assert.ok(rules.length >= 5 && rules.every((r) => r.enabled === 0));
+  assert.ok(rules.length >= 8);
+  assert.deepEqual(rules.filter((r) => r.enabled).map((r) => r.trigger), ['request_received'], 'only the instant acknowledgement starts on');
   const { job, c } = await makeJob('Auto Annie');
   const q = (await call('POST', `/api/jobs/${job.id}/quotes`, {})).json;
   await call('POST', `/api/quotes/${q.id}/send`, { channels: ['sms'] });
@@ -152,7 +153,7 @@ test('automations are off by default, then run when enabled', async () => {
   assert.ok(await until(() => app.db.prepare("SELECT COUNT(*) n FROM messages WHERE job_id=? AND direction='out'").get(j2.job.id).n >= 3), 'confirmation + agreement texts sent');
   const msgs = app.db.prepare("SELECT body FROM messages WHERE job_id=? AND direction='out'").all(j2.job.id).map((m) => m.body);
   assert.ok(msgs.some((b) => /price is locked in/.test(b) && b.includes('/p/')));
-  assert.ok(msgs.some((b) => /service agreement is ready/.test(b)));
+  assert.ok(msgs.some((b) => /sign your service agreement/.test(b)));
   const d = (await call('GET', `/api/jobs/${j2.job.id}`)).json;
   assert.equal(d.contracts.length, 1);
   assert.equal(d.contracts[0].status, 'sent');

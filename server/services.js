@@ -58,6 +58,7 @@ export function templateVars(app, { jobId, contactId, quote, invoice }) {
     install_date: ev ? new Date(ev.start).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'a date to be confirmed',
     request_link: `${app.publicUrl}/get-a-price`,
     portal_link: job ? `${app.publicUrl}/p/${ensurePortalToken(db, job.id)}` : '',
+    review_line: s.review_link ? `A short review helps other people find us: ${s.review_link}` : 'If you have a minute, reply and tell us how we did.',
   };
 }
 
@@ -251,7 +252,7 @@ export function signContract(db, contract, { name, ip, ua }) {
 }
 
 /* ---------- automations ---------- */
-export const TRIGGERS = ['quote_accepted', 'contract_signed', 'invoice_paid', 'quote_expiring', ...STAGES.map((s) => `stage:${s[0]}`)];
+export const TRIGGERS = ['request_received', 'install_tomorrow', 'quote_accepted', 'contract_signed', 'invoice_paid', 'quote_expiring', ...STAGES.map((s) => `stage:${s[0]}`)];
 
 async function runAutomation(app, a, jobId) {
   const { db } = app;
@@ -285,14 +286,24 @@ export function installAutomations(app) {
   };
 }
 
-/** Called on a timer: nudge customers whose sent quote expires within a day (once per quote). */
-export function runScheduled(app) {
+/**
+ * Called on a timer: nudge customers whose sent quote expires within a day, and remind them the day before an install
+ * (once each). With { quiet: true } nothing is sent between 8pm and 8am server time.
+ */
+export function runScheduled(app, { quiet = false, now = new Date() } = {}) {
   const { db } = app;
   expireQuotes(db);
-  const due = db.prepare("SELECT id, job_id FROM quotes WHERE kind='replacement' AND status='sent' AND reminder_sent=0 AND expires_at <= datetime('now','+1 day')").all();
-  for (const q of due) {
+  if (quiet && (now.getHours() < 8 || now.getHours() >= 20)) return 0;
+  let n = 0;
+  for (const q of db.prepare("SELECT id, job_id FROM quotes WHERE kind='replacement' AND status='sent' AND reminder_sent=0 AND expires_at <= datetime('now','+1 day')").all()) {
     db.prepare('UPDATE quotes SET reminder_sent=1 WHERE id=?').run(q.id);
-    hooks.fire?.('quote_expiring', q.job_id);
+    hooks.fire?.('quote_expiring', q.job_id); n++;
   }
-  return due.length;
+  const t = new Date(now.getTime() + 864e5);
+  const tomorrow = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  for (const e of db.prepare("SELECT id, job_id FROM events WHERE kind='install' AND status='scheduled' AND reminder_sent=0 AND job_id IS NOT NULL AND substr(start,1,10)=?").all(tomorrow)) {
+    db.prepare('UPDATE events SET reminder_sent=1 WHERE id=?').run(e.id);
+    hooks.fire?.('install_tomorrow', e.job_id); n++;
+  }
+  return n;
 }

@@ -3,7 +3,7 @@ import { HttpError } from './app.js';
 import { phoneDigits } from './db.js';
 import { getSettings, money, SYSTEM_TYPES, LOCATIONS, DEFAULT_ACCESS } from './pricing.js';
 import { configured, verifyStripeSignature, verifyTwilioSignature, safeEq, toE164 } from './providers.js';
-import { acceptQuote, expireQuotes, recalcInvoice, invoicePaid, logHistory, setStage } from './services.js';
+import { acceptQuote, expireQuotes, recalcInvoice, invoicePaid, logHistory, setStage, hooks } from './services.js';
 import { saveUpload, UPLOAD_TYPES, stripeCheckoutFor } from './api.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -55,7 +55,7 @@ export function registerPublic(app) {
       .run(acct, text(name, 120), phone, phoneDigits(phone), text(body.email, 200), 'Requester').lastInsertRowid;
     const urgent = body.urgency === 'same_day' ? 'same_day' : 'scheduled';
     const prop = db.prepare('INSERT INTO properties(account_id,address,city,state,zip,area_id) VALUES(?,?,?,?,?,?)')
-      .run(acct, text(address, 200), text(body.city, 80), text(body.state, 2)?.toUpperCase(), text(body.zip, 10), null).lastInsertRowid;
+      .run(acct, text(address, 200), text(body.city, 80), text(body.state, 2)?.toUpperCase() ?? null, text(body.zip, 10), null).lastInsertRowid;
     const type = SYSTEM_TYPES[body.system_type] ? body.system_type : null;
     const loc = LOCATIONS.includes(body.unit_location) ? body.unit_location : null;
     const label = okPhoto(body.label_photo), space = okPhoto(body.space_photo);
@@ -65,6 +65,8 @@ export function registerPublic(app) {
       acct, contact, prop, `System replacement — ${text(address, 80)}`, stage, type, num(body.unit_size_tons, 10), num(body.unit_age, 60), loc,
       DEFAULT_ACCESS[loc] || 'medium', urgent, label, space, text(body.notes, 2000)).lastInsertRowid;
     logHistory(db, job, stage, 'Submitted via web request form');
+    hooks.fire?.('request_received', job);
+    if (stage === 'needs_info') hooks.fire?.('stage:needs_info', job);
     db.prepare("INSERT INTO tasks(job_id,title,due) VALUES(?,?,date('now'))").run(job, stage === 'needs_info' ? 'Missing label photo or system type — ask customer' : 'Review label photo and send quote');
     return { ok: true };
   }, pub);

@@ -36,7 +36,7 @@ export function build(env = process.env, { dbFile, demo } = {}) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const app = build();
   const port = Number(process.env.PORT || 3000), host = process.env.HOST || '127.0.0.1';
-  setInterval(() => { try { runScheduled(app); } catch (e) { console.error('scheduled job failed', e.message); } }, 60 * 60 * 1000).unref();
+  setInterval(() => { try { runScheduled(app, { quiet: true }); } catch (e) { console.error('scheduled job failed', e.message); } }, 60 * 60 * 1000).unref();
   app.server.listen(port, host, () => {
     console.log(`Swapped running at http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
     if (!process.env.APP_PASSWORD) console.warn('WARNING: APP_PASSWORD is not set, so anyone who can reach this server can use the CRM. Set it before exposing the app.');

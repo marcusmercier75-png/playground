@@ -114,6 +114,7 @@ export const DEFAULT_SETTINGS = {
   site_phone: '',
   site_email: '',
   site_area: '',
+  review_link: '',
 };
 
 const SYSTEM_BASE = {
@@ -126,19 +127,23 @@ const EFF_MULT = { standard: 1, high: 1.25, premium: 1.5 };
 const ACCESS_MULT = { easy: 0.9, medium: 1, hard: 1.3 };
 
 const TEMPLATES = [
-  ['quote_sent', 'sms', null, 'Hi {{first_name}}, your fixed price to replace the system at {{address}} is {{quote_total}}. Review and approve here: {{quote_link}} (valid {{valid_days}} days). — {{company}}'],
-  ['quote_sent', 'email', 'Your fixed-price HVAC replacement quote — {{quote_total}}', 'Hi {{first_name}},\n\nHere is your fixed price to replace the system at {{address}}: {{quote_total}}.\n\nThe price covers the new unit, installer labor, permit and haul-away of the old unit, and small parts. It does not change once you approve. Anything outside a like-for-like swap (ductwork, electrical, gas line, size/type change, moving the unit) is quoted separately and needs your approval first.\n\nReview and approve: {{quote_link}}\nThis quote is valid for {{valid_days}} days.\n\nThanks,\n{{company}}'],
-  ['need_photos', 'sms', null, 'Hi {{first_name}}, to price your replacement we need a clear photo of the unit label and one of the space around it (attic/closet/roof/crawlspace). You can reply with photos or upload at {{request_link}}. — {{company}}'],
-  ['install_confirm', 'sms', null, 'Hi {{first_name}}, your install at {{address}} is booked for {{install_date}}. Reply here if anything changes. — {{company}}'],
-  ['install_confirm', 'email', 'Your install is booked — {{install_date}}', 'Hi {{first_name}},\n\nYour HVAC replacement at {{address}} is booked for {{install_date}}.\n\nIf the date needs to change, reply to this email or text us.\n\n{{company}}'],
-  ['invoice_sent', 'sms', null, 'Hi {{first_name}}, your invoice {{invoice_number}} for {{invoice_total}} is ready: {{invoice_link}} — {{company}}'],
-  ['invoice_sent', 'email', 'Invoice {{invoice_number}} — {{invoice_total}}', 'Hi {{first_name}},\n\nYour invoice {{invoice_number}} for {{invoice_total}} is ready. You can view it and pay here: {{invoice_link}}\n\nThank you,\n{{company}}'],
-  ['review_request', 'sms', null, 'Thanks {{first_name}}! Glad your new system is in. If we did well, would you leave a quick review? Anything not right, just reply here. — {{company}}'],
-  ['quote_approved', 'sms', null, 'Thanks {{first_name}}, your price is locked in. We are lining up your installer and will confirm a date shortly. Track everything here: {{portal_link}} — {{company}}'],
-  ['contract_request', 'sms', null, 'Hi {{first_name}}, your service agreement is ready to review and sign: {{portal_link}} — {{company}}'],
-  ['contract_request', 'email', 'Your service agreement is ready to sign', 'Hi {{first_name}},\n\nYour agreement for the system replacement at {{address}} is ready. Please review and sign it here: {{portal_link}}\n\nThanks,\n{{company}}'],
-  ['payment_thanks', 'sms', null, 'Thank you {{first_name}}, we received your payment for {{address}}. A receipt is in your project page: {{portal_link}} — {{company}}'],
-  ['quote_expiring', 'sms', null, 'Hi {{first_name}}, your fixed price of {{quote_total}} expires soon. Approve it here to lock it in: {{quote_link}} — {{company}}'],
+  ["request_received", "sms", null, "Hi {{first_name}}, this is {{company}}. We have your request for {{address}} and we are matching your unit now. Next you will get one fixed price, no visit needed. Follow along here: {{portal_link}} Reply STOP to opt out."],
+  ["request_received", "email", "We have your request for {{address}}", "Hi {{first_name}},\n\nThanks for your request. We are matching your unit to a standard replacement now.\n\nWhat happens next:\n1. We send you one fixed price by text or email.\n2. If something in your photos needs a closer look, we tell you before we quote.\n3. You approve the price and we book a local installer.\n\nYou can follow your project and add photos any time here: {{portal_link}}\n\nQuestions? Just reply to this email.\n\n{{company}}"],
+  ["need_photos", "sms", null, "Hi {{first_name}}, {{company}} here. To price your replacement we need two photos: the unit's label (the sticker with the model and age) and the space around the unit. Add them here: {{portal_link}}"],
+  ["quote_sent", "sms", null, "Good news, {{first_name}}. Your fixed price to replace the system at {{address}} is {{quote_total}}, and it will not change once you approve. Review and approve it here: {{portal_link}} (valid {{valid_days}} days). Questions? Just text us back."],
+  ["quote_sent", "email", "Your fixed price: {{quote_total}} to replace the system at {{address}}", "Hi {{first_name}},\n\nYour fixed price to replace the system at {{address}} is {{quote_total}}.\n\nIt covers the new unit, installer labor, the permit and haul-away of the old unit, and small parts. The price does not change once you approve. Anything outside a like-for-like swap, such as ductwork, electrical work or a gas line change, is quoted separately and needs your OK first.\n\nReview and approve your price: {{portal_link}}\nThis price is valid for {{valid_days}} days.\n\nQuestions? Just reply to this email.\n\n{{company}}"],
+  ["quote_expiring", "sms", null, "Quick reminder, {{first_name}}: your fixed price of {{quote_total}} for {{address}} expires soon, and equipment prices can change after that. Approve it here to lock it in: {{portal_link}}"],
+  ["quote_approved", "sms", null, "Approved. Your price is locked in at {{quote_total}}, {{first_name}}. Next we book your installer and confirm a date. You can follow every step here: {{portal_link}}"],
+  ["contract_request", "sms", null, "One quick step, {{first_name}}: please review and sign your service agreement so we can schedule your install: {{portal_link}}"],
+  ["contract_request", "email", "Please sign your service agreement", "Hi {{first_name}},\n\nYour service agreement for the system replacement at {{address}} is ready. Please review and sign it here: {{portal_link}}\n\nIt includes the scope, what is and is not covered, and your payment, warranty and cancellation terms, so you can read them before you sign.\n\nQuestions? Just reply to this email.\n\n{{company}}"],
+  ["install_confirm", "sms", null, "You are booked, {{first_name}}. Your install at {{address}} is {{install_date}}. Please make sure the unit and the space around it are easy to reach. Need to change the date? Just text us back."],
+  ["install_confirm", "email", "Your install is booked for {{install_date}}", "Hi {{first_name}},\n\nYour system replacement at {{address}} is booked for {{install_date}}.\n\nPlease make sure the unit and the space around it are easy to reach. If the date needs to change, just reply to this email.\n\n{{company}}"],
+  ["install_tomorrow", "sms", null, "Reminder, {{first_name}}: your install at {{address}} is tomorrow, {{install_date}}. Please clear access to the unit and the space around it. Questions? Just text us back."],
+  ["install_done", "sms", null, "Your new system is in, {{first_name}}. If anything does not seem right, text us back and we will sort it out. Your invoice is next, and you can see everything here: {{portal_link}}"],
+  ["invoice_sent", "sms", null, "Hi {{first_name}}, your invoice {{invoice_number}} for {{invoice_total}} is ready. View it and pay here: {{portal_link}}"],
+  ["invoice_sent", "email", "Invoice {{invoice_number}}: {{invoice_total}}", "Hi {{first_name}},\n\nYour invoice {{invoice_number}} for {{invoice_total}} is ready. You can view it and pay here: {{portal_link}}\n\nThe price is the one you approved. Questions? Just reply to this email.\n\n{{company}}"],
+  ["payment_thanks", "sms", null, "Thank you, {{first_name}}. We received your payment for {{address}}. Your receipt is on your project page: {{portal_link}}"],
+  ["review_request", "sms", null, "Thanks again, {{first_name}}. We hope your new system is doing its job. {{review_line}} Anything not right? Text us back first."],
 ];
 
 export const CONTRACT_BODY = `HVAC SYSTEM REPLACEMENT AGREEMENT
@@ -186,6 +191,7 @@ export function openDb(file = ':memory:', { demo = false } = {}) {
   ensureColumn(db, 'jobs', 'portal_token', 'TEXT');
   ensureColumn(db, 'jobs', 'portal_viewed_at', 'TEXT');
   ensureColumn(db, 'quotes', 'reminder_sent', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'events', 'reminder_sent', 'INTEGER NOT NULL DEFAULT 0');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS jobs_portal ON jobs(portal_token)');
   seed(db);
   if (demo) seedDemo(db);
@@ -216,14 +222,19 @@ function seed(db) {
   for (const [name, ch, subj, body] of TEMPLATES) t.run(`${name}:${ch}`, ch, subj, body);
   if (!n('contract_templates')) db.prepare('INSERT INTO contract_templates(name,body) VALUES(?,?)').run('HVAC replacement agreement', CONTRACT_BODY);
   if (!n('automations')) {
-    const a = db.prepare('INSERT INTO automations(name,trigger,action,template,channels,task_title,enabled) VALUES(?,?,?,?,?,?,0)');
-    a.run('Send agreement when the price is approved', 'quote_accepted', 'contract', null, 'sms', null);
-    a.run('Text a confirmation when the price is approved', 'quote_accepted', 'message', 'quote_approved', 'sms', null);
-    a.run('Text the install date when an installer is scheduled', 'stage:scheduled', 'message', 'install_confirm', 'sms', null);
-    a.run('Remind the customer before a quote expires', 'quote_expiring', 'message', 'quote_expiring', 'sms', null);
-    a.run('Thank the customer when an invoice is paid', 'invoice_paid', 'message', 'payment_thanks', 'sms', null);
-    a.run('Ask for a review once the job is paid', 'stage:paid', 'message', 'review_request', 'sms', null);
-    a.run('Create a follow-up task when a job is marked complete', 'stage:completed', 'task', null, 'sms', 'Check in with the customer and collect any installer notes');
+    const a = db.prepare('INSERT INTO automations(name,trigger,action,template,channels,task_title,enabled) VALUES(?,?,?,?,?,?,?)');
+    // Only the instant acknowledgement starts on: the customer just asked and agreed to be contacted on the form.
+    a.run('Acknowledge a new website request right away', 'request_received', 'message', 'request_received', 'sms,email', null, 1);
+    a.run('Ask for the missing photos', 'stage:needs_info', 'message', 'need_photos', 'sms', null, 0);
+    a.run('Send agreement when the price is approved', 'quote_accepted', 'contract', null, 'sms', null, 0);
+    a.run('Text a confirmation when the price is approved', 'quote_accepted', 'message', 'quote_approved', 'sms', null, 0);
+    a.run('Remind the customer before a quote expires', 'quote_expiring', 'message', 'quote_expiring', 'sms', null, 0);
+    a.run('Text the install date when an installer is scheduled', 'stage:scheduled', 'message', 'install_confirm', 'sms', null, 0);
+    a.run('Remind the customer the day before the install', 'install_tomorrow', 'message', 'install_tomorrow', 'sms', null, 0);
+    a.run('Tell the customer the install is done', 'stage:completed', 'message', 'install_done', 'sms', null, 0);
+    a.run('Create a follow-up task when a job is marked complete', 'stage:completed', 'task', null, 'sms', 'Check in with the customer and collect any installer notes', 0);
+    a.run('Thank the customer when an invoice is paid', 'invoice_paid', 'message', 'payment_thanks', 'sms', null, 0);
+    a.run('Ask for a review once the job is paid', 'stage:paid', 'message', 'review_request', 'sms', null, 0);
   }
 }
 

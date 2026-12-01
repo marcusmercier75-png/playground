@@ -9,12 +9,12 @@ Zero npm dependencies. Node 22.13+ and SQLite (built in). One process, one datab
 
 ```bash
 npm run demo        # http://127.0.0.1:3000 with sample data, dry-run messaging
-npm test            # 17 end-to-end tests (pricing, job lifecycle, portal, e-sign, automations, webhooks, security)
+npm test            # 26 end-to-end tests (pricing, job lifecycle, portal, e-sign, automations, SEO structure, link integrity, copy guard, webhooks, security)
 ```
 
 | Address | What |
 |---|---|
-| `/` | Public marketing website (home, how it works, who it's for, FAQ, get-a-price form) |
+| `/` | Public website: home, how it works, what it costs, FAQ, five audience pages, get-a-price form, privacy/terms. Settings-driven, SEO-structured (see `docs/customer-journey.md`) |
 | `/app` | Staff CRM (login with `APP_PASSWORD`) |
 | `/p/<token>` | Private client portal, one link per project |
 
@@ -76,5 +76,6 @@ server/  app.js (router/auth/static) · api.js (staff API) · public.js (quote/i
          pricing.js (quote engine) · services.js (messaging, invoices, stage logic) · providers.js · db.js
 site/    public website (HTML + site.css; also styles the portal and quote/invoice pages)
 web/     staff app: index.html · app.js (shell, dashboard, pipeline) · job.js · comms.js · people.js · calendar.js · pricing.js · lib.js
-test/    crm.test.js · portal.test.js
+test/    crm.test.js · portal.test.js · journey.test.js
+docs/    customer-journey.md (personas, stages, copy principles, SEO plan)
 ```

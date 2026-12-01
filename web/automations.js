@@ -1,6 +1,7 @@
 import { h, clear, GET, POST, PATCH, DEL, toast, guard, state, formModal, confirmBox, opts, table, pill, label } from './lib.js';
 
 const TRIGGER_NAMES = {
+  request_received: 'A request comes in from the website', install_tomorrow: 'An install is scheduled for tomorrow',
   quote_accepted: 'The customer approves the price', contract_signed: 'The customer signs the agreement', invoice_paid: 'An invoice is paid in full',
   quote_expiring: 'A sent quote is about a day from expiring',
 };
@@ -30,7 +31,7 @@ export async function renderAutomations(root) {
 
   const describe = (r) => r.action === 'message' ? `Send "${(r.template || '').replace(/_/g, ' ')}" by ${r.channels.replace(',', ' + ')}` : r.action === 'contract' ? `Send the agreement by ${r.channels.replace(',', ' + ')}` : `Create task: ${r.task_title || r.name}`;
   clear(root, h('div', { class: 'top' }, h('h1', {}, 'Automations'), h('span', { class: 'right' }), h('button', { class: 'primary', onclick: () => form(null) }, '+ New automation')),
-    h('div', { class: 'notice' }, 'Automations message customers for you when something happens. They all start switched off so nothing is sent until you decide. Every run is written to the job history. While texting and email are in dry-run mode, nothing leaves the CRM.'),
+    h('div', { class: 'notice' }, 'Automations message customers for you when something happens. Only the instant acknowledgement to a new website request starts on, because the customer just asked and agreed to be contacted. Everything else starts off. Every run is written to the job history. While texting and email are in dry-run mode, nothing leaves the CRM.'),
     h('div', { class: 'panel' }, table([
       { h: 'On', f: (r) => h('input', { type: 'checkbox', checked: !!r.enabled, 'aria-label': `Turn ${r.enabled ? 'off' : 'on'}: ${r.name}`, onclick: (e) => e.stopPropagation(), onchange: guard(async (e) => { await PATCH(`/api/automations/${r.id}`, { enabled: e.target.checked ? 1 : 0 }); toast(e.target.checked ? 'Turned on' : 'Turned off'); reload(); }) }) },
       { h: 'Automation', f: (r) => h('b', {}, r.name) }, { h: 'When', f: (r) => triggerName(r.trigger) }, { h: 'Then', f: (r) => describe(r) },

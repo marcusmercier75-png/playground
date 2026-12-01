@@ -3,8 +3,8 @@
 import { HttpError } from './app.js';
 import { getSettings, money, SYSTEM_TYPES } from './pricing.js';
 import { configured } from './providers.js';
-import { acceptQuote, signContract, expireQuotes, invoicePaid, stageLabel } from './services.js';
-import { stripeCheckoutFor } from './api.js';
+import { acceptQuote, signContract, expireQuotes, invoicePaid, stageLabel, logHistory } from './services.js';
+import { stripeCheckoutFor, saveUpload } from './api.js';
 import { esc, page, rateLimit } from './public.js';
 
 const STEPS = [
@@ -19,6 +19,7 @@ const FLASH = {
   approved: 'Thank you. Your price is approved and locked in.',
   signed: 'Thank you. Your agreement is signed. A copy is saved on this page.',
   messaged: 'Message sent. We will reply here and by text.',
+  photo: 'Thanks, your photo was added. We will take it from here.',
 };
 const dtf = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z').toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '');
 const evt = (s) => new Date(s).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -56,8 +57,26 @@ export function registerPortal(app) {
       ? '<p class="note">This project is closed. If that is a mistake, reply below and we will pick it back up.</p>'
       : `<ol class="steps" aria-label="Project progress">${STEPS.map(([t], i) => `<li class="${i < cur ? 'done' : i === cur ? 'now' : ''}"${i === cur ? ' aria-current="step"' : ''}><span>${i < cur ? '✓' : i + 1}</span>${esc(t)}</li>`).join('')}</ol>`;
 
+    const signedOrNone = !contracts.some((c) => c.status === 'sent');
+    const hasUnpaid = invoices.some((i) => i.status !== 'paid');
+    const NEXT = {
+      new_request: 'We are matching your unit to a standard replacement. Your fixed price is next, and we will message you when it is ready.',
+      needs_info: 'We need a little more information before we can send your price. Add the photos below, or reply in the message box.',
+      quoted: 'Review your price below. When you approve it, we move on to your agreement and booking your installer.',
+      approved: signedOrNone ? 'We are booking your installer and will confirm your date right here.' : 'Please sign your agreement below. Then we will confirm your install date.',
+      scheduled: 'Your install is booked. Please make sure the unit and the space around it are easy to reach.',
+      in_progress: 'Your installer is on the job. If anything comes up, message us below.',
+      completed: hasUnpaid ? 'Your new system is in. Your invoice is below.' : 'Your new system is in. Your invoice is next.',
+      paid: 'All done. Thank you for choosing us.',
+    };
+    const next = !lost && NEXT[job.stage] ? `<div class="next"><b>What happens next</b>${esc(NEXT[job.stage])}</div>` : '';
+    const needPhotos = ['new_request', 'needs_info'].includes(job.stage) && (!job.label_photo || !job.space_photo);
+    const photoCard = needPhotos ? `<section class="card" id="photos"><h2>Add your photos</h2><p class="muted">Two photos get you your price sooner. Choose a photo and it uploads right away.</p><div class="photoup">
+      ${job.label_photo ? '<p class="ok">✓ Label photo added</p>' : `<label>Photo of the unit's label<small class="hint">The sticker with the model, size and age.</small><input type="file" accept="image/*" data-photo="label" data-url="${base}/photo" data-next="${base}?done=photo#photos"><span class="st" role="status"></span></label>`}
+      ${job.space_photo ? '<p class="ok">✓ Space photo added</p>' : `<label>Photo of the unit and the space around it<small class="hint">Step back so we can see how easy it is to reach.</small><input type="file" accept="image/*" data-photo="space" data-url="${base}/photo" data-next="${base}?done=photo#photos"><span class="st" role="status"></span></label>`}</div></section>` : '';
+
     const needsInfo = job.stage === 'needs_info'
-      ? '<p class="note warn">We need a little more information before we can send your price. We will message you with exactly what is missing. You can also reply in the box below.</p>' : '';
+      ? '' : '';
 
     const priceCards = quotes.map((q) => {
       const lines = JSON.parse(q.lines || '[]');
@@ -105,7 +124,7 @@ export function registerPortal(app) {
 
     return page(`Your project — ${address}`, s.company_name, `
 <header class="doc-head"><p class="eyebrow">Your project</p><h1>${esc(address)}</h1><p class="muted">${sys}${contact ? ` · for ${esc(contact.name)}` : ''} · ${esc(stageLabel(job.stage))}</p></header>
-${flash && FLASH[flash] ? `<p class="note ok" role="status">${esc(FLASH[flash])}</p>` : ''}${progress}${needsInfo}${priceCards}${contractCards}${invoiceCards}${scheduleCard}${messageCard}`, { wide: true });
+${flash && FLASH[flash] ? `<p class="note ok" role="status">${esc(FLASH[flash])}</p>` : ''}${progress}${next}${needsInfo}${photoCard}${priceCards}${contractCards}${invoiceCards}${scheduleCard}${messageCard}`, { wide: true });
   }
 
   app.route('GET', '/p/:token', ({ params, query, html }) => {
@@ -157,4 +176,18 @@ ${flash && FLASH[flash] ? `<p class="note ok" role="status">${esc(FLASH[flash])}
       .run(job.contact_id, job.id, 'client portal', text);
     return back(job, 'messaged', '#messages');
   }, pub);
+
+  app.route('POST', '/p/:token/photo', (ctx) => {
+    rateLimit(app, ctx.ip, 'portal-photo', 20, 3600e3);
+    const job = load(ctx.params.token);
+    const kind = ctx.query.kind === 'space' ? 'space' : ctx.query.kind === 'label' ? 'label' : null;
+    if (!kind) throw new HttpError(400, 'Unknown photo type');
+    const { url } = saveUpload(app, ctx);
+    db.prepare(`UPDATE jobs SET ${kind}_photo=?, updated_at=datetime('now') WHERE id=?`).run(url, job.id);
+    logHistory(db, job.id, job.stage, `Customer added the ${kind} photo from the portal`);
+    db.prepare("INSERT INTO tasks(job_id,title,due) VALUES(?,?,date('now'))").run(job.id, `Review new ${kind} photo from the customer`);
+    if (job.contact_id) db.prepare(`INSERT INTO messages(channel,direction,contact_id,job_id,from_addr,body,status,is_read) VALUES('portal','in',?,?,?,?,'received',0)`)
+      .run(job.contact_id, job.id, 'client portal', `[Added the ${kind} photo]`);
+    return { ok: true, url };
+  }, { ...pub, maxBody: 12 * 1024 * 1024, rawBody: true });
 }

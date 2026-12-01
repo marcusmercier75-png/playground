@@ -21,6 +21,7 @@ function rules(el, s, reload) {
     ['site_phone', 'Website: phone number', 'tel'],
     ['site_email', 'Website: email address', 'email'],
     ['site_area', 'Website: area you serve (e.g. the Springfield metro)', 'text'],
+    ['review_link', 'Link where happy customers can leave a review (used in the review request text)', 'url'],
     ['parts_bundle', 'Standard parts bundle ($) — pad, thermostat, connections', 'number'],
     ['set_aside_pct', 'Surprise set-aside (% of installer cost)', 'number'],
     ['older_home_year', 'Home counts as "older" if built in or before', 'number'],

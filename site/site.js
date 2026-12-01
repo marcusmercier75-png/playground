@@ -3,11 +3,12 @@ const form = document.getElementById('req');
 if (form) {
   const role = document.getElementById('role');
   const companyRow = document.getElementById('companyRow');
-  const syncRole = () => { companyRow.hidden = role.value === 'homeowner'; };
+  const syncRole = () => { companyRow.hidden = role.value === 'homeowner'; companyRow.querySelector('input').disabled = role.value === 'homeowner'; };
   role.addEventListener('change', syncRole);
   const wanted = new URLSearchParams(location.search).get('role');
   if (wanted && [...role.options].some((o) => o.value === wanted)) role.value = wanted;
   syncRole();
+  if (new URLSearchParams(location.search).get('urgent') === '1') { const u = document.getElementById('urgent'); if (u) u.checked = true; }
 
   const msg = document.getElementById('msg');
   form.addEventListener('submit', async (e) => {
@@ -34,14 +35,27 @@ if (form) {
       const r = await fetch('/public/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'Something went wrong');
-      const done = document.createElement('div');
-      done.className = 'card';
-      done.innerHTML = '<h2 style="font-size:1.6rem">Thanks. We have your details.</h2><p class="muted" style="margin-top:12px">We will match your unit and send your fixed price by text or email. If something in your photos needs a closer look, we will say so first.</p>';
-      form.replaceWith(done);
-      done.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      location.href = '/thanks';
     } catch (err) {
       msg.textContent = err.message;
       btn.disabled = false; btn.textContent = 'Request my price';
     }
   });
 }
+
+// Portal: upload a photo as soon as it is chosen, then reload the page.
+document.querySelectorAll('input[data-photo]').forEach((input) => {
+  input.addEventListener('change', async () => {
+    const f = input.files[0];
+    const st = input.closest('label').querySelector('.st');
+    if (!f) return;
+    if (f.size > 10 * 1024 * 1024) { st.style.color = 'var(--bad)'; st.textContent = 'Photos must be under 10 MB.'; return; }
+    st.style.color = 'var(--muted)'; st.textContent = 'Uploading…';
+    try {
+      const r = await fetch(input.dataset.url + '?kind=' + encodeURIComponent(input.dataset.photo), { method: 'POST', headers: { 'Content-Type': f.type || 'image/jpeg' }, body: f });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'Upload failed');
+      location.href = input.dataset.next;
+    } catch (e) { st.style.color = 'var(--bad)'; st.textContent = e.message; }
+  });
+});

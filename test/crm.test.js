@@ -71,7 +71,7 @@ test('full job lifecycle: quote → accept → schedule → complete → invoice
   assert.equal(detail.job.stage, 'quoted');
   const msgs = detail.messages.filter((m) => m.direction === 'out');
   assert.equal(msgs.length, 2);
-  assert.ok(msgs[0].body.includes(`/q/${q.token}`));
+  assert.ok(msgs[0].body.includes('/p/'), 'quote text links to the project page');
   assert.match(msgs[0].status, /dry-run/);
 
   // customer opens + approves the public link
