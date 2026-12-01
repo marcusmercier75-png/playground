@@ -77,7 +77,8 @@ test('site: every internal link and in-page anchor resolves', async () => {
 });
 
 test('copy guard: no claim the business cannot back up appears on the site or in message templates', async () => {
-  const banned = /\b(free|no charge|nothing to pay|guarantee[ds]?|insured|5-star|award|best price|lowest price|#1|24\/7|certified|in minutes|\d+,?\d*\+? (happy|projects|reviews))\b/i;
+  // "guaranteed price" is the owner's own wording for the fixed price; any other guarantee (money-back, lifetime, etc.) is still banned.
+  const banned = /\b(free|no charge|nothing to pay|guarantee[ds]?(?! (replacement )?price)|insured|5-star|award|best price|lowest price|#1|24\/7|certified|in minutes|\d+,?\d*\+? (happy|projects|reviews))\b/i;
   for (const page of PAGES.filter((p) => !['/privacy', '/terms'].includes(p.path))) {
     const text = (await get(page.path)).text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '');
     const hit = text.match(banned);
@@ -128,7 +129,7 @@ test('portal: next-step guidance changes with the stage; customer can add photos
   assert.equal(job.stage, 'needs_info');
   const tok = (await S.call('GET', `/api/jobs/${job.id}`)).json.portal.link.split('/p/')[1];
   let page = (await get(`/p/${tok}`)).text;
-  assert.ok(page.includes('What happens next') && page.includes('Add your photos') && page.includes('data-photo="label"'));
+  assert.ok(page.includes('What happens next') && page.includes('Add your photos') && page.includes('data-photo="label"') && page.includes('the way to it'));
   const up = (kind, type = 'image/jpeg') => fetch(`${S.base}/p/${tok}/photo?kind=${kind}`, { method: 'POST', headers: { 'Content-Type': type }, body: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) });
   assert.equal((await up('bogus')).status, 400);
   assert.equal((await up('label', 'text/html')).status, 415);
@@ -139,8 +140,13 @@ test('portal: next-step guidance changes with the stage; customer can add photos
   const thread = (await S.call('GET', '/api/threads')).json.find((t) => t.contact_id === d.contact.id);
   assert.ok(thread.unread >= 1, 'staff see it as unread');
   page = (await get(`/p/${tok}`)).text;
-  assert.ok(page.includes('✓ Label photo added') && page.includes('data-photo="space"'));
+  assert.ok(page.includes('✓ Unit and label photo added') && page.includes('data-photo="space"') && page.includes('data-photo="path"'));
   assert.equal((await up('space')).status, 200);
+  assert.ok((await get(`/p/${tok}`)).text.includes('Add your photos'), 'card stays until the way-to-the-unit photos are in');
+  assert.equal((await up('path')).status, 200);
+  assert.equal((await up('path')).status, 200);
+  d = (await S.call('GET', `/api/jobs/${job.id}`)).json;
+  assert.equal(d.job.path_photo.split(' ').length, 2, 'route photos accumulate');
   assert.ok(!(await get(`/p/${tok}`)).text.includes('Add your photos'));
   assert.equal((await fetch(`${S.base}/p/short/photo?kind=label`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: Buffer.from([1]) })).status, 404);
   void app;
@@ -167,3 +173,32 @@ test('journey: day-before install reminder sends once, and quiet hours hold mess
   assert.equal(await sent(), 1);
   assert.equal(runScheduled(app, { quiet: true, now: day }), 0, 'only once');
 });
+
+test('journey visual: four ordered steps, accessible, on the home and how-it-works pages', async () => {
+  for (const path of ['/', '/how-it-works']) {
+    const { text } = await get(path);
+    assert.equal((text.match(/<ol class="jsteps">/g) || []).length, 1, path);
+    const steps = [...text.match(/<ol class="jsteps">([\s\S]*?)<\/ol>/)[1].matchAll(/<h3>(.*?)<\/h3>/g)].map((m) => m[1]);
+    assert.deepEqual(steps, ['You need a system replaced', 'Send a picture of the unit', 'Confirm the size and where it sits', 'We send your remote price'], path);
+    const svgs = text.match(/<svg class="jicon"[^>]*>/g) || [];
+    assert.equal(svgs.length, 4);
+    assert.ok(svgs.every((s) => s.includes('aria-hidden="true"')), 'decorative icons are hidden from screen readers');
+    assert.ok(text.includes('aria-labelledby="journey-h"') && text.includes('id="journey-h"'));
+    assert.match(text, /remote, guaranteed replacement price/);
+    assert.ok(text.includes('the whole way to the unit'));
+  }
+});
+
+test('website form: several photos of the way to the unit are stored; bad ones are dropped; capped at six', async () => {
+  const up = async () => (await (await fetch(S.base + '/public/upload', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) })).json()).url;
+  const urls = [await up(), await up(), await up()];
+  const r = await S.call('POST', '/public/request', { name: 'Route Rita', phone: '555-555-0133', address: '9 Path Way', zip: '62704', consent: 'yes', label_photo: urls[0], space_photo: urls[1], path_photos: [urls[0], '/uploads/evil', urls[2], urls[1], urls[0], urls[1], urls[2], urls[0]] });
+  assert.equal(r.status, 200);
+  const job = (await S.call('GET', '/api/jobs?q=Path%20Way')).json[0];
+  const d = (await S.call('GET', `/api/jobs/${job.id}`)).json;
+  const stored = d.job.path_photo.split(' ');
+  assert.ok(stored.length <= 6 && stored.every((u) => /^\/uploads\/[a-f0-9]{24}\.jpg$/.test(u)), 'only valid upload paths, max six');
+  assert.ok(!d.job.path_photo.includes('evil'));
+  assert.equal(d.job.stage, 'needs_info'); // no system type given
+});
+

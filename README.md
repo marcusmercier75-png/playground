@@ -38,7 +38,7 @@ For real use: `cp .env.example .env`, set `APP_PASSWORD`, then `npm start`.
 | **Calls** | Click-to-call (rings your phone, then bridges to the customer), inbound calls forwarded and logged, manual call log with notes. |
 | **Calendar** | Month view, installs / short checks / other, installer assignment. Booking an install moves the job to *Installer scheduled*. Optional `.ics` feed for Google/Apple Calendar. |
 | **Project stages** | Pipeline board (drag cards): New request → Needs info/check → Quoted → Approved → Installer scheduled → In progress → Completed → Paid (+ Lost with reason). Full history per job, auto-created tasks. |
-| **Intake** | Public form at `/request`: customer uploads the label photo and the space photo. Missing label photo or system type lands in *Needs info*. |
+| **Intake** | Public form at `/request`: customer uploads photos of the unit and its label, where it sits, and the way to it (several allowed). Missing label photo or system type lands in *Needs info*. |
 | **Client portal, contracts, automations, website** | See *HoneyBook-style layer* above. |
 | **The number to watch** | Dashboard compares the surprise set-aside you quoted vs. what jobs actually cost, so you can tune it with real data. |
 

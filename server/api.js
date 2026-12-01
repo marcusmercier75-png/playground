@@ -169,7 +169,7 @@ export function registerApi(app) {
     FROM jobs j JOIN accounts a ON a.id=j.account_id LEFT JOIN contacts c ON c.id=j.contact_id
     LEFT JOIN properties p ON p.id=j.property_id LEFT JOIN installers i ON i.id=j.installer_id`;
   const JOB_COLS = ['account_id', 'contact_id', 'property_id', 'installer_id', 'title', 'system_type', 'unit_size_tons', 'unit_age', 'efficiency',
-    'unit_location', 'access_level', 'urgency', 'label_photo', 'space_photo', 'check_needed', 'set_aside_actual', 'lost_reason', 'notes', 'source'];
+    'unit_location', 'access_level', 'urgency', 'label_photo', 'space_photo', 'path_photo', 'check_needed', 'set_aside_actual', 'lost_reason', 'notes', 'source'];
 
   app.route('GET', '/api/jobs', ({ query }) => {
     expireQuotes(db);

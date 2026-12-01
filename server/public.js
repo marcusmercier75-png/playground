@@ -59,11 +59,12 @@ export function registerPublic(app) {
     const type = SYSTEM_TYPES[body.system_type] ? body.system_type : null;
     const loc = LOCATIONS.includes(body.unit_location) ? body.unit_location : null;
     const label = okPhoto(body.label_photo), space = okPhoto(body.space_photo);
+    const pathPhotos = (Array.isArray(body.path_photos) ? body.path_photos : []).map(okPhoto).filter(Boolean).slice(0, 6).join(' ') || null;
     const stage = label && type ? 'new_request' : 'needs_info';
-    const job = db.prepare(`INSERT INTO jobs(account_id,contact_id,property_id,title,stage,system_type,unit_size_tons,unit_age,unit_location,access_level,urgency,label_photo,space_photo,notes,source)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'web form')`).run(
+    const job = db.prepare(`INSERT INTO jobs(account_id,contact_id,property_id,title,stage,system_type,unit_size_tons,unit_age,unit_location,access_level,urgency,label_photo,space_photo,path_photo,notes,source)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'web form')`).run(
       acct, contact, prop, `System replacement — ${text(address, 80)}`, stage, type, num(body.unit_size_tons, 10), num(body.unit_age, 60), loc,
-      DEFAULT_ACCESS[loc] || 'medium', urgent, label, space, text(body.notes, 2000)).lastInsertRowid;
+      DEFAULT_ACCESS[loc] || 'medium', urgent, label, space, pathPhotos, text(body.notes, 2000)).lastInsertRowid;
     logHistory(db, job, stage, 'Submitted via web request form');
     hooks.fire?.('request_received', job);
     if (stage === 'needs_info') hooks.fire?.('stage:needs_info', job);

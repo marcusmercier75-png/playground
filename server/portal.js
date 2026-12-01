@@ -70,10 +70,13 @@ export function registerPortal(app) {
       paid: 'All done. Thank you for choosing us.',
     };
     const next = !lost && NEXT[job.stage] ? `<div class="next"><b>What happens next</b>${esc(NEXT[job.stage])}</div>` : '';
-    const needPhotos = ['new_request', 'needs_info'].includes(job.stage) && (!job.label_photo || !job.space_photo);
-    const photoCard = needPhotos ? `<section class="card" id="photos"><h2>Add your photos</h2><p class="muted">Two photos get you your price sooner. Choose a photo and it uploads right away.</p><div class="photoup">
-      ${job.label_photo ? '<p class="ok">✓ Label photo added</p>' : `<label>Photo of the unit's label<small class="hint">The sticker with the model, size and age.</small><input type="file" accept="image/*" data-photo="label" data-url="${base}/photo" data-next="${base}?done=photo#photos"><span class="st" role="status"></span></label>`}
-      ${job.space_photo ? '<p class="ok">✓ Space photo added</p>' : `<label>Photo of the unit and the space around it<small class="hint">Step back so we can see how easy it is to reach.</small><input type="file" accept="image/*" data-photo="space" data-url="${base}/photo" data-next="${base}?done=photo#photos"><span class="st" role="status"></span></label>`}</div></section>` : '';
+    const pathUrls = job.path_photo ? job.path_photo.split(' ') : [];
+    const needPhotos = ['new_request', 'needs_info'].includes(job.stage) && (!job.label_photo || !job.space_photo || pathUrls.length === 0);
+    const up = (kind, text, hint) => `<label>${text}<small class="hint">${hint}</small><input type="file" accept="image/*" data-photo="${kind}" data-url="${base}/photo" data-next="${base}?done=photo#photos"><span class="st" role="status"></span></label>`;
+    const photoCard = needPhotos ? `<section class="card" id="photos"><h2>Add your photos</h2><p class="muted">Three photos confirm your price: the unit, where it sits, and the way to it. Choose a photo and it uploads right away.</p><div class="photoup">
+      ${job.label_photo ? '<p class="ok">✓ Unit and label photo added</p>' : up('label', "Photo of the unit and its label", 'The sticker with the model, size and age.')}
+      ${job.space_photo ? '<p class="ok">✓ Location photo added</p>' : up('space', 'Photo of where the unit sits', 'Step back so we can see the unit and the space around it.')}
+      ${pathUrls.length ? `<p class="ok">✓ ${pathUrls.length} photo${pathUrls.length > 1 ? 's' : ''} of the way to the unit added</p>` : ''}${up('path', pathUrls.length ? 'Add another photo of the way to the unit' : 'Photos of the way to the unit', 'Start at the door and show the route: stairs, hallways, hatches or tight spots. You can add several.')}</div></section>` : '';
 
     const needsInfo = job.stage === 'needs_info'
       ? '' : '';
@@ -180,14 +183,18 @@ ${flash && FLASH[flash] ? `<p class="note ok" role="status">${esc(FLASH[flash])}
   app.route('POST', '/p/:token/photo', (ctx) => {
     rateLimit(app, ctx.ip, 'portal-photo', 20, 3600e3);
     const job = load(ctx.params.token);
-    const kind = ctx.query.kind === 'space' ? 'space' : ctx.query.kind === 'label' ? 'label' : null;
+    const kind = ['space', 'label', 'path'].includes(ctx.query.kind) ? ctx.query.kind : null;
     if (!kind) throw new HttpError(400, 'Unknown photo type');
     const { url } = saveUpload(app, ctx);
-    db.prepare(`UPDATE jobs SET ${kind}_photo=?, updated_at=datetime('now') WHERE id=?`).run(url, job.id);
-    logHistory(db, job.id, job.stage, `Customer added the ${kind} photo from the portal`);
-    db.prepare("INSERT INTO tasks(job_id,title,due) VALUES(?,?,date('now'))").run(job.id, `Review new ${kind} photo from the customer`);
+    if (kind === 'path') {
+      const have = job.path_photo ? job.path_photo.split(' ') : [];
+      if (have.length >= 6) throw new HttpError(400, 'That is plenty of photos of the way. Message us if you need to add more.');
+      db.prepare("UPDATE jobs SET path_photo=?, updated_at=datetime('now') WHERE id=?").run([...have, url].join(' '), job.id);
+    } else db.prepare(`UPDATE jobs SET ${kind}_photo=?, updated_at=datetime('now') WHERE id=?`).run(url, job.id);
+    logHistory(db, job.id, job.stage, `Customer added a ${kind === 'path' ? 'photo of the way to the unit' : kind + ' photo'} from the portal`);
+    db.prepare("INSERT INTO tasks(job_id,title,due) VALUES(?,?,date('now'))").run(job.id, `Review new ${kind === 'path' ? 'route' : kind} photo from the customer`);
     if (job.contact_id) db.prepare(`INSERT INTO messages(channel,direction,contact_id,job_id,from_addr,body,status,is_read) VALUES('portal','in',?,?,?,?,'received',0)`)
-      .run(job.contact_id, job.id, 'client portal', `[Added the ${kind} photo]`);
+      .run(job.contact_id, job.id, 'client portal', `[Added a ${kind === 'path' ? 'photo of the way to the unit' : kind + ' photo'}]`);
     return { ok: true, url };
   }, { ...pub, maxBody: 12 * 1024 * 1024, rawBody: true });
 }

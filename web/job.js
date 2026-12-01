@@ -49,6 +49,12 @@ function overview(el, d, reload) {
     const j = await r.json(); if (!r.ok) throw new Error(j.error);
     await PATCH(`/api/jobs/${job.id}`, { [field]: j.url }); toast('Photo saved'); reload();
   }) }));
+  const uploadRoute = () => h('label', { class: 'btn sm' }, 'Add route photo', h('input', { type: 'file', accept: 'image/*', style: { display: 'none' }, onchange: guard(async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': f.type }, body: f });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error);
+    await PATCH(`/api/jobs/${job.id}`, { path_photo: [...(job.path_photo ? job.path_photo.split(' ') : []), j.url].join(' ') }); toast('Photo saved'); reload();
+  }) }));
   el.append(h('div', { class: 'cols2' },
     h('div', {},
       h('div', { class: 'panel' }, h('h2', {}, 'Old unit & access'),
@@ -63,9 +69,9 @@ function overview(el, d, reload) {
           h('dt', {}, 'Source'), h('dd', {}, job.source || '—'),
           h('dt', {}, 'Notes'), h('dd', {}, job.notes || '—')),
         h('h3', {}, 'Photos'),
-        h('div', { class: 'photos' }, photo(job.label_photo, 'label photo'), photo(job.space_photo, 'space photo')),
-        h('div', { class: 'row', style: { marginTop: '8px' } }, upload('label_photo', 'Upload label photo'), upload('space_photo', 'Upload space photo')),
-        !job.label_photo || !job.system_type || !job.unit_size_tons ? h('div', { class: 'notice', style: { marginTop: '10px' } }, 'Missing facts needed for a remote quote: ' + [!job.label_photo && 'label photo', !job.system_type && 'system type', !job.unit_size_tons && 'unit size'].filter(Boolean).join(', ') + '.') : null),
+        h('div', { class: 'photos' }, photo(job.label_photo, 'unit and label photo'), photo(job.space_photo, 'location photo'), ...(job.path_photo ? job.path_photo.split(' ').map((u, i) => photo(u, `route photo ${i + 1}`)) : [photo(null, 'route photos')])),
+        h('div', { class: 'row', style: { marginTop: '8px' } }, upload('label_photo', 'Upload unit photo'), upload('space_photo', 'Upload location photo'), uploadRoute()),
+        !job.label_photo || !job.system_type || !job.unit_size_tons ? h('div', { class: 'notice', style: { marginTop: '10px' } }, 'Missing facts needed for a remote quote: ' + [!job.label_photo && 'label photo', !job.system_type && 'system type', !job.unit_size_tons && 'unit size'].filter(Boolean).join(', ') + '.') : (!job.path_photo ? h('div', { class: 'notice info', style: { marginTop: '10px' } }, 'No photos of the way to the unit yet. They help you set the access difficulty.') : null)),
       h('div', { class: 'panel', style: { marginTop: '16px' } }, h('h2', {}, 'History'),
         h('ul', { class: 'plain' }, d.history.map((x) => h('li', {}, h('small', { class: 'nowrap' }, fdt(x.at)), x.note || stageName(x.stage)))))),
     h('div', {},

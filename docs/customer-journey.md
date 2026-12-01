@@ -14,13 +14,19 @@ There are no review counts, project totals, warranties, "guaranteed" or "free" c
 | Agent | Inspection found an old system, deal at risk | "A firm price quickly so the sale doesn't stall." | `/real-estate-agents` |
 | HVAC company | Wants steady work | "Jobs with the price already agreed. You install." | `/hvac-installers` |
 
+## The journey visual
+
+Home page and `/how-it-works` open with a four-step illustrated path (`site/_journey.html`): **You need a system replaced → Send a picture of the unit → Confirm the size and where it sits (photos of the whole way to the unit and its location) → We send your remote, guaranteed price**, then approve, install, pay once. Icons are inline SVG (no image files, aria-hidden), the dotted line turns vertical on phones, and a test checks the four steps stay in order.
+
+"Guaranteed" is the owner's wording for the fixed price. It is only used as "guaranteed price", always next to "like-for-like replacement", because extras (ductwork, electrical, gas line, size/type change, moving the unit) are quoted separately. Any other guarantee is still blocked by the copy-guard test.
+
 ## Journey stages
 
 | Stage | Customer's question | Touchpoint | Key message | Automated? | Measure |
 |---|---|---|---|---|---|
 | **Aware** | "My system died. What now?" | Search, referral, property manager / agent link | Fixed price, no visit | Site SEO | Organic visits to cost + audience pages |
 | **Consider** | "Can I trust this? What's the catch?" | Home, How it works, What it costs, FAQ | Mechanism proof: price list lookup, agreed installer rates, built-in cushion, extras quoted separately | Static | Scroll to CTA, FAQ opens |
-| **Request** | "How much work is this?" | `/get-a-price` (3 required blocks, photos optional) | "Two photos and your address are all we need" | Form | Form starts → submits |
+| **Request** | "How much work is this?" | `/get-a-price` (3 required blocks, photos optional) | "Three photos and your address are all we need" | Form | Form starts → submits |
 | **Acknowledge** | "Did it go through?" | `/thanks`, instant text + email | What happens next, project link, STOP language | **On by default** | Time to first reply |
 | **Quote** | "Is the price fair? Will it change?" | Text/email → project page | One price, what's included, what's separate, expiry date | Manual send, reminder rule | Quote approval rate |
 | **Decide** | "What if I wait?" | Expiry reminder (day before) | Prices can change after the date | Rule (off) | Approvals after reminder |
@@ -38,7 +44,7 @@ Turn the rest on under **Automations** once you have read the wording.
 - **Plain words, short sentences, active voice.** No jargon (no "load calculation" without saying why it matters).
 - **One job per page, one primary action.** "Get my fixed price" everywhere; secondary actions are quiet.
 - **Prove it with the mechanism, not adjectives.** We have no stats yet, so we show *how* the price is built.
-  True numbers we can use: 2 photos, 1 price, 0 sales visits, 1 point of contact.
+  True numbers we can use: 3 photos, 1 price, 0 sales visits, 1 point of contact.
 - **Answer the scary question early.** "Will the price change?" is on the home page and in the first text.
 - **Reduce friction.** Required: address, ZIP, name, phone, consent. Everything else optional. Photos can be added later from the project page.
 - **Reassure at the moment of doubt.** Micro-copy under the CTA and the submit button; "Just text us back."

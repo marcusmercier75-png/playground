@@ -22,16 +22,22 @@ if (form) {
       const data = Object.fromEntries(fd);
       data.consent = fd.get('consent') ? 'yes' : '';
       data.urgency = fd.get('urgency') ? 'same_day' : 'scheduled';
-      for (const name of ['label_photo', 'space_photo']) {
-        const f = form.elements[name].files[0];
-        delete data[name];
-        if (!f) continue;
+      const upload = async (f) => {
         if (f.size > 10 * 1024 * 1024) throw new Error('Photos must be under 10 MB.');
         const r = await fetch(form.dataset.upload, { method: 'POST', headers: { 'Content-Type': f.type || 'image/jpeg' }, body: f });
         const j = await r.json();
         if (!r.ok) throw new Error(j.error || 'Photo upload failed');
-        data[name] = j.url;
+        return j.url;
+      };
+      for (const name of ['label_photo', 'space_photo']) {
+        const f = form.elements[name].files[0];
+        delete data[name];
+        if (f) data[name] = await upload(f);
       }
+      delete data.path_photos;
+      const route = [...form.elements.path_photos.files].slice(0, 6);
+      if (route.length) data.path_photos = [];
+      for (const f of route) data.path_photos.push(await upload(f));
       const r = await fetch('/public/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'Something went wrong');

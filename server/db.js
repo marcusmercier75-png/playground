@@ -129,7 +129,7 @@ const ACCESS_MULT = { easy: 0.9, medium: 1, hard: 1.3 };
 const TEMPLATES = [
   ["request_received", "sms", null, "Hi {{first_name}}, this is {{company}}. We have your request for {{address}} and we are matching your unit now. Next you will get one fixed price, no visit needed. Follow along here: {{portal_link}} Reply STOP to opt out."],
   ["request_received", "email", "We have your request for {{address}}", "Hi {{first_name}},\n\nThanks for your request. We are matching your unit to a standard replacement now.\n\nWhat happens next:\n1. We send you one fixed price by text or email.\n2. If something in your photos needs a closer look, we tell you before we quote.\n3. You approve the price and we book a local installer.\n\nYou can follow your project and add photos any time here: {{portal_link}}\n\nQuestions? Just reply to this email.\n\n{{company}}"],
-  ["need_photos", "sms", null, "Hi {{first_name}}, {{company}} here. To price your replacement we need two photos: the unit's label (the sticker with the model and age) and the space around the unit. Add them here: {{portal_link}}"],
+  ["need_photos", "sms", null, "Hi {{first_name}}, {{company}} here. To price your replacement we need three photos: the unit and its label (the sticker with the model and age), where it sits, and the way to it from the door. Add them here: {{portal_link}}"],
   ["quote_sent", "sms", null, "Good news, {{first_name}}. Your fixed price to replace the system at {{address}} is {{quote_total}}, and it will not change once you approve. Review and approve it here: {{portal_link}} (valid {{valid_days}} days). Questions? Just text us back."],
   ["quote_sent", "email", "Your fixed price: {{quote_total}} to replace the system at {{address}}", "Hi {{first_name}},\n\nYour fixed price to replace the system at {{address}} is {{quote_total}}.\n\nIt covers the new unit, installer labor, the permit and haul-away of the old unit, and small parts. The price does not change once you approve. Anything outside a like-for-like swap, such as ductwork, electrical work or a gas line change, is quoted separately and needs your OK first.\n\nReview and approve your price: {{portal_link}}\nThis price is valid for {{valid_days}} days.\n\nQuestions? Just reply to this email.\n\n{{company}}"],
   ["quote_expiring", "sms", null, "Quick reminder, {{first_name}}: your fixed price of {{quote_total}} for {{address}} expires soon, and equipment prices can change after that. Approve it here to lock it in: {{portal_link}}"],
@@ -190,6 +190,7 @@ export function openDb(file = ':memory:', { demo = false } = {}) {
   db.exec(SCHEMA);
   ensureColumn(db, 'jobs', 'portal_token', 'TEXT');
   ensureColumn(db, 'jobs', 'portal_viewed_at', 'TEXT');
+  ensureColumn(db, 'jobs', 'path_photo', 'TEXT');
   ensureColumn(db, 'quotes', 'reminder_sent', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'events', 'reminder_sent', 'INTEGER NOT NULL DEFAULT 0');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS jobs_portal ON jobs(portal_token)');
