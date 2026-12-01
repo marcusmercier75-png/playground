@@ -16,6 +16,9 @@ try {
   }
 } catch { /* no .env */ }
 
+// Render (and similar hosts) expose the public address automatically.
+process.env.PUBLIC_URL ||= process.env.RENDER_EXTERNAL_URL || '';
+
 export function build(env = process.env, { dbFile, demo } = {}) {
   const dataDir = env.DATA_DIR || path.join(root, 'data');
   const db = openDb(dbFile ?? path.join(dataDir, 'crm.db'), { demo: demo ?? env.DEMO === '1' });

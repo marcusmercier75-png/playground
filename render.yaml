@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: hvac-crm
+    runtime: docker
+    plan: starter            # persistent disks need a paid plan
+    healthCheckPath: /request
+    disk:
+      name: crm-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: APP_PASSWORD
+        sync: false          # you type this in during setup
+      - key: DEMO
+        value: "1"           # loads sample customers on first start; delete this variable for a clean start
+      - key: STAFF_PHONE
+        sync: false
