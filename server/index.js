@@ -38,7 +38,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 3000), host = process.env.HOST || '127.0.0.1';
   setInterval(() => { try { runScheduled(app); } catch (e) { console.error('scheduled job failed', e.message); } }, 60 * 60 * 1000).unref();
   app.server.listen(port, host, () => {
-    console.log(`HVAC CRM running at http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
+    console.log(`Swapped running at http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
     if (!process.env.APP_PASSWORD) console.warn('WARNING: APP_PASSWORD is not set, so anyone who can reach this server can use the CRM. Set it before exposing the app.');
     if (!process.env.TWILIO_ACCOUNT_SID) console.log('Texts/calls: dry-run mode (set TWILIO_* to send for real).');
     if (!process.env.RESEND_API_KEY) console.log('Email: dry-run mode (set RESEND_API_KEY + EMAIL_FROM to send for real).');

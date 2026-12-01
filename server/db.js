@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS price_labor(
 `;
 
 export const DEFAULT_SETTINGS = {
-  company_name: 'HVAC Replacement',
+  company_name: 'Swapped',
   parts_bundle: 750,
   set_aside_pct: 10,
   older_home_year: 1990,

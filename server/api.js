@@ -462,11 +462,11 @@ export function registerApi(app) {
     const esc = (s) => String(s || '').replace(/[\\;,]/g, (m) => '\\' + m).replace(/\n/g, '\\n');
     const fmt = (s) => s.replace(/[-:]/g, '').replace(' ', 'T').slice(0, 15).padEnd(15, '0');
     const evs = all(db, "SELECT e.*, j.title AS job_title FROM events e LEFT JOIN jobs j ON j.id=e.job_id WHERE e.status!='cancelled' ORDER BY e.start");
-    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HVAC CRM//EN', 'CALSCALE:GREGORIAN'];
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Swapped//EN', 'CALSCALE:GREGORIAN'];
     for (const e of evs) {
       const start = new Date(e.start); const end = e.end ? new Date(e.end) : new Date(start.getTime() + 3600e3);
       const z = (d) => d.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
-      lines.push('BEGIN:VEVENT', `UID:event-${e.id}@hvac-crm`, `DTSTAMP:${z(new Date())}`, `DTSTART:${z(start)}`, `DTEND:${z(end)}`,
+      lines.push('BEGIN:VEVENT', `UID:event-${e.id}@swapped`, `DTSTAMP:${z(new Date())}`, `DTSTART:${z(start)}`, `DTEND:${z(end)}`,
         `SUMMARY:${esc(e.title)}`, `LOCATION:${esc(e.location)}`, `DESCRIPTION:${esc([e.job_title, e.notes].filter(Boolean).join(' — '))}`, 'END:VEVENT');
     }
     void fmt;

@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: hvac-crm
+    name: swapped
     runtime: docker
     plan: starter            # persistent disks need a paid plan
     healthCheckPath: /request

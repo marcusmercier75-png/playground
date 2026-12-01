@@ -19,7 +19,7 @@ function showLogin(msg) {
   clear(root, h('form', { class: 'panel login', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
     try { await api('POST', '/api/login', { password: pw.value }); boot(); } catch (ex) { err.textContent = ex.message; }
-  } }, h('h1', {}, 'HVAC CRM'), pw, err, h('button', { class: 'primary', style: { width: '100%' }, type: 'submit' }, 'Log in')));
+  } }, h('h1', {}, 'Swapped'), pw, err, h('button', { class: 'primary', style: { width: '100%' }, type: 'submit' }, 'Log in')));
   pw.focus();
 }
 
@@ -28,7 +28,7 @@ const NAV = [['dashboard', '📊', 'Dashboard'], ['pipeline', '🗂️', 'Pipeli
 
 function shell() {
   main = h('main', { id: 'main', tabindex: '-1' });
-  const nav = h('nav', { class: 'side', 'aria-label': 'Main' }, h('div', { class: 'logo' }, '❄️🔥 HVAC CRM'),
+  const nav = h('nav', { class: 'side', 'aria-label': 'Main' }, h('div', { class: 'logo' }, '❄️🔥 Swapped'),
     NAV.map(([k, ico, t]) => h('a', { href: '#/' + k, 'data-k': k }, ico, ' ', t, k === 'inbox' ? h('span', { id: 'unread', class: 'badge', style: { display: 'none' } }) : null)),
     h('div', { class: 'spacer' }),
     h('a', { href: '/', target: '_blank', rel: 'noopener' }, '🌐 Public website'),
