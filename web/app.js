@@ -28,7 +28,7 @@ const NAV = [['dashboard', '📊', 'Dashboard'], ['pipeline', '🗂️', 'Pipeli
 
 function shell() {
   main = h('main', { id: 'main', tabindex: '-1' });
-  const nav = h('nav', { class: 'side', 'aria-label': 'Main' }, h('div', { class: 'logo' }, '❄️🔥 Swapped'),
+  const nav = h('nav', { class: 'side', 'aria-label': 'Main' }, h('div', { class: 'logo' }, h('i', { class: 'mark' }), 'Swapped'),
     NAV.map(([k, ico, t]) => h('a', { href: '#/' + k, 'data-k': k }, ico, ' ', t, k === 'inbox' ? h('span', { id: 'unread', class: 'badge', style: { display: 'none' } }) : null)),
     h('div', { class: 'spacer' }),
     h('a', { href: '/', target: '_blank', rel: 'noopener' }, '🌐 Public website'),

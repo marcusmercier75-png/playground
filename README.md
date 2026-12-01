@@ -42,7 +42,7 @@ For real use: `cp .env.example .env`, set `APP_PASSWORD`, then `npm start`.
 | **Client portal, contracts, automations, website** | See *HoneyBook-style layer* above. |
 | **The number to watch** | Dashboard compares the surprise set-aside you quoted vs. what jobs actually cost, so you can tune it with real data. |
 
-Also: accounts (property managers, investors, agents, HVAC companies, homeowners) with contacts and properties, installers with license numbers and areas, tasks, search, dark mode, mobile layout.
+Also: accounts (property managers, investors, agents, HVAC companies, homeowners) with contacts and properties, installers with license numbers and areas, tasks, search, mobile layout.
 
 ## Works before you connect anything
 
